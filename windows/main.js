@@ -284,8 +284,8 @@ const pendingDownloads = [];
 // ---------- Okná ----------
 function createWindow() {
   win = new BrowserWindow({
-    width: 1440, height: 900, minWidth: 1000, minHeight: 620,
-    title: 'Vimeo Viewer', backgroundColor: '#0b0c0f',
+    width: 1440, height: 900, minWidth: 420, minHeight: 320,
+    title: 'Vimeo Viewer', backgroundColor: '#0c0b16',
     icon: path.join(__dirname, 'build', 'icon.ico'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });

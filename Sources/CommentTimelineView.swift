@@ -96,12 +96,12 @@ final class CommentTimelineView: NSView, NSViewToolTipOwner {
             UI.brand.setFill()
             NSBezierPath(roundedRect: played, xRadius: 2, yRadius: 2).fill()
         }
-        let orange = NSColor(red: 1.0, green: 0.42, blue: 0.0, alpha: 1)
+        let orange = UI.brandLight
         for m in markers where duration > 0 {
             let cx = x(for: m.time)
             let r: CGFloat = 4.5
             let dot = NSBezierPath(ovalIn: NSRect(x: cx - r, y: bounds.midY - r, width: r * 2, height: r * 2))
-            (m.collaborator ? orange : NSColor(red: 1.0, green: 0.85, blue: 0.7, alpha: 1)).setFill()
+            (m.collaborator ? orange : NSColor(red: 0.37, green: 0.9, blue: 0.78, alpha: 1)).setFill()
             dot.fill()
             NSColor.windowBackgroundColor.setStroke()
             dot.lineWidth = 1.5

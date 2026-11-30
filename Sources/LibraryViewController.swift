@@ -224,7 +224,7 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         searchField.target = self
         searchField.action = #selector(search)
         searchField.sendsWholeSearchString = true
-        searchField.widthAnchor.constraint(greaterThanOrEqualToConstant: 220).isActive = true
+        searchField.widthAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
         let refresh = UI.iconButton(symbol: "arrow.clockwise", tooltip: "Obnoviť", target: self, action: #selector(refreshCurrent))
         let uploadButton = UI.button("Nahrať video…", symbol: "arrow.up.circle", target: self, action: #selector(uploadVideo))
         loginButton = UI.button("Prihlásiť sa", symbol: "person.crop.circle", target: self, action: #selector(login))
@@ -236,6 +236,9 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         starButton = UI.iconButton(symbol: "star", tooltip: "Pridať priečinok medzi obľúbené", target: self, action: #selector(toggleCurrentFavorite))
         starButton.isHidden = true
         let top = NSStackView(views: [pathBar, starButton, NSView(), loginButton, uploadButton, searchField, refresh])
+        top.setVisibilityPriority(NSStackView.VisibilityPriority(rawValue: 400), for: searchField)
+        top.setVisibilityPriority(NSStackView.VisibilityPriority(rawValue: 600), for: refresh)
+        top.setVisibilityPriority(NSStackView.VisibilityPriority(rawValue: 700), for: uploadButton)
         top.orientation = .horizontal
         top.spacing = 10
         top.edgeInsets = NSEdgeInsets(top: 10, left: 14, bottom: 10, right: 14)
@@ -259,7 +262,7 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         split.addArrangedSubview(treeScroll)
         split.addArrangedSubview(right)
         split.setHoldingPriority(NSLayoutConstraint.Priority(260), forSubviewAt: 0)
-        treeScroll.widthAnchor.constraint(greaterThanOrEqualToConstant: 200).isActive = true
+        treeScroll.widthAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
         treeScroll.widthAnchor.constraint(lessThanOrEqualToConstant: 420).isActive = true
 
         let outer = NSStackView()

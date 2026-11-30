@@ -117,7 +117,7 @@ final class PlayerViewController: NSViewController, WKScriptMessageHandler, WKNa
         }
         placeholder.centerYAnchor.constraint(equalTo: root.centerYAnchor).isActive = true
         errorLabel.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -16).isActive = true
-        root.widthAnchor.constraint(greaterThanOrEqualToConstant: 480).isActive = true
+        root.widthAnchor.constraint(greaterThanOrEqualToConstant: 240).isActive = true
         view = root
     }
 

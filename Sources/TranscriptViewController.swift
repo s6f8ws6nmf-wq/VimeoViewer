@@ -120,7 +120,7 @@ final class TranscriptViewController: NSViewController, NSTextViewDelegate, NSSe
         let stack = UI.vstack(top + [searchField, UI.separator(), scrollView, bottom], spacing: 6)
         root.addSubview(stack)
         UI.pin(stack, to: root)
-        root.widthAnchor.constraint(greaterThanOrEqualToConstant: 220).isActive = true
+        root.widthAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
         view = root
         showMessage(isAI ? "AI prepis vytvoríte po otvorení videa." : "Prepis sa zobrazí po otvorení videa.")
     }

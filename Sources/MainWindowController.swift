@@ -102,7 +102,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
                            styleMask: [.titled, .closable, .miniaturizable, .resizable],
                            backing: .buffered, defer: false)
         win.isReleasedWhenClosed = false
-        win.minSize = NSSize(width: 980, height: 560)
+        win.minSize = NSSize(width: 480, height: 360)
         win.title = "Vimeo Viewer"
         win.toolbarStyle = .unified
         win.tabbingMode = .disallowed
@@ -215,15 +215,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         rightSplit.splitView.isVertical = false
         rightSplit.splitView.dividerStyle = .thin
         transcriptItem = NSSplitViewItem(viewController: transcript)
-        transcriptItem.minimumThickness = 150
+        transcriptItem.minimumThickness = 90
         transcriptItem.canCollapse = true
         transcriptItem.holdingPriority = NSLayoutConstraint.Priority(250)
         commentsItem = NSSplitViewItem(viewController: comments)
-        commentsItem.minimumThickness = 150
+        commentsItem.minimumThickness = 90
         commentsItem.canCollapse = true
         commentsItem.holdingPriority = NSLayoutConstraint.Priority(250)
         aiItem = NSSplitViewItem(viewController: aiTranscript)
-        aiItem.minimumThickness = 150
+        aiItem.minimumThickness = 90
         aiItem.canCollapse = true
         aiItem.holdingPriority = NSLayoutConstraint.Priority(250)
         rightSplit.addSplitViewItem(transcriptItem)
@@ -235,10 +235,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         videoSplit.splitView.isVertical = true
         videoSplit.splitView.dividerStyle = .thin
         let videoItem = NSSplitViewItem(viewController: videoColumn)
-        videoItem.minimumThickness = 520
+        videoItem.minimumThickness = 260
         videoItem.holdingPriority = NSLayoutConstraint.Priority(240)
         rightItem = NSSplitViewItem(viewController: rightSplit)
-        rightItem.minimumThickness = 280
+        rightItem.minimumThickness = 200
         rightItem.maximumThickness = 640
         rightItem.canCollapse = true
         rightItem.holdingPriority = NSLayoutConstraint.Priority(260)
@@ -338,7 +338,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case ToolbarID.address:
             item.label = "Adresa"
             item.view = addressField
-            item.minSize = NSSize(width: 260, height: 24)
+            item.minSize = NSSize(width: 100, height: 24)
             item.maxSize = NSSize(width: 720, height: 24)
         default:
             return nil

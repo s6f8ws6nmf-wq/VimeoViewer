@@ -41,7 +41,7 @@ final class ShareViewController: NSViewController {
         linkField.placeholderString = "Odkaz na video"
         linkField.setContentHuggingPriority(.defaultLow, for: .horizontal)
         linkField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        linkField.widthAnchor.constraint(greaterThanOrEqualToConstant: 140).isActive = true
+        linkField.widthAnchor.constraint(greaterThanOrEqualToConstant: 60).isActive = true
 
         timeCheckbox.target = self
         timeCheckbox.action = #selector(refreshLink)
@@ -129,6 +129,14 @@ final class ShareViewController: NSViewController {
         row.spacing = 6
         row.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
         row.setCustomSpacing(12, after: timeCheckbox)
+        // Pri úzkom okne sa menej dôležité prvky schovajú.
+        row.setVisibilityPriority(NSStackView.VisibilityPriority(rawValue: 100), for: feedback)
+        row.setVisibilityPriority(NSStackView.VisibilityPriority(rawValue: 150), for: social)
+        row.setVisibilityPriority(NSStackView.VisibilityPriority(rawValue: 300), for: timeCheckbox)
+        row.setVisibilityPriority(NSStackView.VisibilityPriority(rawValue: 500), for: linkField)
+        for (i, b) in buttons.enumerated() {
+            row.setVisibilityPriority(NSStackView.VisibilityPriority(rawValue: Float(460 - i * 20)), for: b)
+        }
         row.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(row)
         NSLayoutConstraint.activate([

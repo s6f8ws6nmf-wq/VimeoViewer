@@ -89,6 +89,10 @@ final class PlayerControlsView: NSView {
         let row = NSStackView(views: [playButton, back, fwd, timeLabel, timeline, volumeButton, volumeSlider,
                                       ratePopup, ccPopup, qualityPopup, fs])
         row.orientation = .horizontal
+        // Pri úzkom okne sa menej dôležité prvky schovajú (najprv kvalita, titulky, rýchlosť…).
+        let vp: [(NSView, Float)] = [(qualityPopup, 300), (ccPopup, 340), (ratePopup, 380), (volumeSlider, 420),
+                                     (fs, 520), (timeLabel, 560), (back, 620), (fwd, 620), (volumeButton, 700)]
+        for (v, p) in vp { row.setVisibilityPriority(NSStackView.VisibilityPriority(rawValue: p), for: v) }
         row.alignment = .centerY
         row.spacing = 10
         row.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)

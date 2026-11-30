@@ -2,9 +2,9 @@ import AppKit
 import WebKit
 
 enum UI {
-    /// Farba značky NUNEZ NFE (oranžová z ikony) – použitá namiesto systémovej modrej.
-    static let brand = NSColor(red: 1.0, green: 0.42, blue: 0.0, alpha: 1)
-    static let brandLight = NSColor(red: 1.0, green: 0.64, blue: 0.29, alpha: 1)
+    /// Farby z ikony (fialová → ružová) – použité namiesto systémovej modrej.
+    static let brand = NSColor(red: 0.69, green: 0.33, blue: 1.0, alpha: 1)        // fialová #B054FF
+    static let brandLight = NSColor(red: 1.0, green: 0.37, blue: 0.69, alpha: 1)   // ružová #FF5FB0
 
     static func label(_ s: String, size: CGFloat = 13, weight: NSFont.Weight = .regular,
                       color: NSColor = .labelColor) -> NSTextField {
