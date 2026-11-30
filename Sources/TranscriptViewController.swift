@@ -102,7 +102,7 @@ final class TranscriptViewController: NSViewController, NSTextViewDelegate, NSSe
                             target: self, action: #selector(generateAI))
         aiButton.imagePosition = .imageLeading
         aiButton.bezelStyle = .rounded
-        aiButton.bezelColor = .controlAccentColor
+        aiButton.bezelColor = UI.brand
         aiButton.controlSize = .small
         aiButton.font = .systemFont(ofSize: 11, weight: .semibold)
         aiButton.setContentHuggingPriority(.required, for: .horizontal)
@@ -527,7 +527,7 @@ final class TranscriptViewController: NSViewController, NSTextViewDelegate, NSSe
             let start = out.length
             let link = "seek:\(cue.start)"
             out.append(NSAttributedString(string: VimeoLinks.formatTime(cue.start), attributes: [
-                .font: timeFont, .foregroundColor: NSColor.controlAccentColor, .link: link]))
+                .font: timeFont, .foregroundColor: UI.brand, .link: link]))
             out.append(NSAttributedString(string: "  ", attributes: [.font: textFont]))
             let body = NSMutableAttributedString(string: cue.text, attributes: [
                 .font: textFont, .foregroundColor: NSColor.labelColor, .link: link])
@@ -570,7 +570,7 @@ final class TranscriptViewController: NSViewController, NSTextViewDelegate, NSSe
         }
         highlighted = idx
         guard let i = idx, let r = displayedRanges[i] else { return }
-        lm.addTemporaryAttribute(.backgroundColor, value: NSColor.controlAccentColor.withAlphaComponent(0.22),
+        lm.addTemporaryAttribute(.backgroundColor, value: UI.brand.withAlphaComponent(0.22),
                                  forCharacterRange: r)
         if followCheckbox.state == .on { scrollToRange(r) }
     }

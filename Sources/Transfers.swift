@@ -422,7 +422,7 @@ final class TransfersWindowController: NSWindowController {
     private func makeRow(_ t: Transfer) -> NSView {
         let icon = NSImageView(image: NSImage(systemSymbolName: t.kind == .upload ? "arrow.up.circle" : "arrow.down.circle",
                                               accessibilityDescription: nil) ?? NSImage())
-        icon.contentTintColor = .controlAccentColor
+        icon.contentTintColor = UI.brand
         icon.setContentHuggingPriority(.required, for: .horizontal)
         let name = UI.label(t.name, size: 13, weight: .medium)
         let status = UI.label(t.status, size: 11, color: .secondaryLabelColor)

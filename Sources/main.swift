@@ -4,6 +4,8 @@ let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
 app.setActivationPolicy(.regular)
+// Tmavý vzhľad zladený s ikonou (grafit + oranžová).
+app.appearance = NSAppearance(named: .darkAqua)
 
 // MARK: - Menu
 

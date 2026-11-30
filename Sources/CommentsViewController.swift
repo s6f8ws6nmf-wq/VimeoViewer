@@ -113,7 +113,7 @@ final class CommentsViewController: NSViewController, NSTextViewDelegate, NSText
         inputField.cell?.wraps = true
         inputField.cell?.isScrollable = false
         sendButton.bezelStyle = .rounded
-        sendButton.bezelColor = .controlAccentColor
+        sendButton.bezelColor = UI.brand
         sendButton.font = .systemFont(ofSize: 13, weight: .semibold)
         sendButton.target = self
         sendButton.action = #selector(send)
@@ -121,7 +121,7 @@ final class CommentsViewController: NSViewController, NSTextViewDelegate, NSText
         timeChip.font = .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
         timeChip.textColor = .white
         timeChip.drawsBackground = true
-        timeChip.backgroundColor = .controlAccentColor
+        timeChip.backgroundColor = UI.brand
         timeChip.wantsLayer = true
         timeChip.layer?.cornerRadius = 5
         timeChip.layer?.masksToBounds = true
@@ -560,7 +560,7 @@ final class CommentsViewController: NSViewController, NSTextViewDelegate, NSText
             }
             line.append(NSAttributedString(string: title, attributes: [.font: font, .foregroundColor: color, .link: link]))
         }
-        if allowReply { add("Odpovedať", "c-reply:\(c.uri)", .controlAccentColor) }
+        if allowReply { add("Odpovedať", "c-reply:\(c.uri)", UI.brand) }
         if c.uri.hasPrefix("/") {
             add("Upraviť", "c-edit:\(c.uri)", .secondaryLabelColor)
             add("Zmazať", "c-del:\(c.uri)", .systemRed)
@@ -574,7 +574,7 @@ final class CommentsViewController: NSViewController, NSTextViewDelegate, NSText
     private func appendLink(_ title: String, link: String, indent: CGFloat, to out: NSMutableAttributedString, size: CGFloat = 12) {
         let s = NSMutableAttributedString(string: title + "\n", attributes: [
             .font: NSFont.systemFont(ofSize: size, weight: .medium),
-            .foregroundColor: NSColor.controlAccentColor])
+            .foregroundColor: UI.brand])
         s.addAttribute(.link, value: link, range: NSRange(location: 0, length: (title as NSString).length))
         s.addAttribute(.paragraphStyle, value: paragraph(indent: indent), range: NSRange(location: 0, length: s.length))
         out.append(s)
@@ -595,7 +595,7 @@ final class CommentsViewController: NSViewController, NSTextViewDelegate, NSText
         }
         for m in UI.timestampRegex.matches(in: text, options: [], range: full) {
             if let t = VimeoLinks.parseTime(ns.substring(with: m.range)) {
-                s.addAttributes([.link: "seek:\(t)", .foregroundColor: NSColor.controlAccentColor], range: m.range)
+                s.addAttributes([.link: "seek:\(t)", .foregroundColor: UI.brand], range: m.range)
             }
         }
         return s

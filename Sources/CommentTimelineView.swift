@@ -93,7 +93,7 @@ final class CommentTimelineView: NSView, NSViewToolTipOwner {
         if duration > 0 {
             var played = track
             played.size.width = x(for: currentTime) - track.minX
-            NSColor.secondaryLabelColor.withAlphaComponent(0.6).setFill()
+            UI.brand.setFill()
             NSBezierPath(roundedRect: played, xRadius: 2, yRadius: 2).fill()
         }
         let orange = NSColor(red: 1.0, green: 0.42, blue: 0.0, alpha: 1)
@@ -101,7 +101,7 @@ final class CommentTimelineView: NSView, NSViewToolTipOwner {
             let cx = x(for: m.time)
             let r: CGFloat = 4.5
             let dot = NSBezierPath(ovalIn: NSRect(x: cx - r, y: bounds.midY - r, width: r * 2, height: r * 2))
-            (m.collaborator ? orange : NSColor.controlAccentColor).setFill()
+            (m.collaborator ? orange : NSColor(red: 1.0, green: 0.85, blue: 0.7, alpha: 1)).setFill()
             dot.fill()
             NSColor.windowBackgroundColor.setStroke()
             dot.lineWidth = 1.5

@@ -428,7 +428,7 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         let cell = NSTableCellView()
         let symbol = favIcon ? "star.fill" : (n.folderURI == nil ? (n.owner == "/me" ? "film" : "person.3") : "folder")
         let iv = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
-        iv.contentTintColor = favIcon ? .systemYellow : .controlAccentColor
+        iv.contentTintColor = favIcon ? .systemYellow : UI.brand
         iv.setContentHuggingPriority(.required, for: .horizontal)
         let label = NSTextField(labelWithString: n.title)
         label.lineBreakMode = .byTruncatingTail
@@ -905,8 +905,8 @@ final class GridItem: NSCollectionViewItem {
         if isFolder {
             thumb.image = NSImage(systemSymbolName: "folder.fill", accessibilityDescription: "Priečinok")
             thumb.contentTintColor = NSColor(red: 0.30, green: 0.72, blue: 0.82, alpha: 1)
-            thumb.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.12).cgColor
-            thumb.contentTintColor = .controlAccentColor
+            thumb.layer?.backgroundColor = UI.brand.withAlphaComponent(0.12).cgColor
+            thumb.contentTintColor = UI.brand
             thumb.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 56, weight: .regular)
             thumb.imageScaling = .scaleNone
         } else {
