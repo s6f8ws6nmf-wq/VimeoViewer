@@ -9,6 +9,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// Poradie segmentov v lište: Knižnica | Prehliadať | Video
     private static let segmentModes: [Mode] = [.library, .video]
     let library = LibraryViewController()
+    let aiTranscript: TranscriptViewController = {
+        let t = TranscriptViewController()
+        t.isAI = true
+        return t
+    }()
+    private var aiItem: NSSplitViewItem!
     let timeline = CommentTimelineView()
     private var controls: PlayerControlsView!
     private var lastNonVideoMode: Mode = .library
@@ -142,6 +148,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         library.onOpenVideo = { [weak self] ref in self?.openVideo(ref) }
         library.onLogin = { AppDelegate.shared.showLoginWindow(nil) }
         transcript.onSeek = { [weak self] t in self?.player.seek(to: t) }
+        aiTranscript.onSeek = { [weak self] t in self?.player.seek(to: t) }
+        aiTranscript.onOpenSettings = { AppDelegate.shared.showPreferences(nil) }
         comments.onSeek = { [weak self] t in self?.player.seek(to: t) }
         comments.onOpenURL = { url in AppDelegate.shared.route(url) }
         comments.onOpenSettings = { [weak self] in self?.showLogin(nil) }
@@ -214,7 +222,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         commentsItem.minimumThickness = 150
         commentsItem.canCollapse = true
         commentsItem.holdingPriority = NSLayoutConstraint.Priority(250)
+        aiItem = NSSplitViewItem(viewController: aiTranscript)
+        aiItem.minimumThickness = 150
+        aiItem.canCollapse = true
+        aiItem.holdingPriority = NSLayoutConstraint.Priority(250)
         rightSplit.addSplitViewItem(transcriptItem)
+        rightSplit.addSplitViewItem(aiItem)
         rightSplit.addSplitViewItem(commentsItem)
         rightSplit.splitView.autosaveName = "VimeoViewer.Sidebar2"
 
@@ -401,6 +414,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         videoAuthor = nil
         player.load(ref)
         transcript.load(ref)
+        aiTranscript.load(ref)
         comments.load(ref)
         share.load(ref, info: nil)
         setMode(.video)
@@ -604,6 +618,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             ref.startTime = player.currentTime
             player.load(ref)
             transcript.load(r)
+            aiTranscript.load(r)
             comments.load(r)
         }
     }
@@ -642,7 +657,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     // MARK: Panely
 
-    enum Panel { case transcript, comments, share }
+    enum Panel { case transcript, ai, comments, share }
 
     func togglePanel(_ p: Panel) {
         if mode != .video { setMode(.video) }
@@ -651,17 +666,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             let hide = !share.view.isHidden
             share.view.isHidden = hide
             shareDivider?.isHidden = hide
-        case .transcript, .comments:
-            let item = (p == .transcript) ? transcriptItem! : commentsItem!
-            let other = (p == .transcript) ? commentsItem! : transcriptItem!
+        case .transcript, .ai, .comments:
+            let all: [NSSplitViewItem] = [transcriptItem, aiItem, commentsItem]
+            let item = p == .transcript ? transcriptItem! : (p == .ai ? aiItem! : commentsItem!)
             if rightItem.isCollapsed {
                 // Bočný panel je skrytý – zobraz ho len s vybraným panelom.
-                item.isCollapsed = false
-                other.isCollapsed = true
+                for i in all { i.isCollapsed = i !== item }
                 rightItem.animator().isCollapsed = false
             } else if item.isCollapsed {
                 item.animator().isCollapsed = false
-            } else if other.isCollapsed {
+            } else if all.filter({ !$0.isCollapsed }).count <= 1 {
                 rightItem.animator().isCollapsed = true
             } else {
                 item.animator().isCollapsed = true
@@ -706,6 +720,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     func isPanelVisible(_ p: Panel) -> Bool {
         switch p {
         case .transcript: return !rightItem.isCollapsed && !transcriptItem.isCollapsed
+        case .ai: return !rightItem.isCollapsed && !aiItem.isCollapsed
         case .comments: return !rightItem.isCollapsed && !commentsItem.isCollapsed
         case .share: return !share.view.isHidden
         }
@@ -718,6 +733,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         timeline.sync(time: time)
         controls.update(time: time, duration: duration)
         transcript.update(time: time)
+        aiTranscript.update(time: time)
         share.update(time: time)
     }
 

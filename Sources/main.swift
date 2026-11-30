@@ -80,6 +80,7 @@ mainMenu.addItem(submenu("Zobraziť", [
     item("Video", #selector(AppDelegate.showVideoMode(_:)), "3"),
     .separator(),
     item("Panel Prepis", #selector(AppDelegate.toggleTranscript(_:)), "1", [.command, .option]),
+    item("Panel AI prepis (Groq)", #selector(AppDelegate.toggleAITranscript(_:)), "4", [.command, .option]),
     item("Panel Komentáre", #selector(AppDelegate.toggleComments(_:)), "2", [.command, .option]),
     item("Panel Zdieľanie", #selector(AppDelegate.toggleShare(_:)), "3", [.command, .option]),
     .separator(),

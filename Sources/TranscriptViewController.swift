@@ -3,6 +3,16 @@ import AppKit
 /// Ľavý panel – prepis (titulky) videa, synchronizovaný s prehrávaním.
 final class TranscriptViewController: NSViewController, NSTextViewDelegate, NSSearchFieldDelegate {
     var onSeek: ((Double) -> Void)?
+    /// AI režim: prepis cez Groq namiesto titulkov z Vimea.
+    var isAI = false
+    var onOpenSettings: (() -> Void)?
+    private let aiLangPopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    private var aiButton: NSButton!
+    private let aiBar = NSProgressIndicator()
+    private var aiRunning = false
+    private static let speechLangs: [(String, String)] = [("Jazyk reči: automaticky", ""), ("Slovenčina", "sk"), ("Čeština", "cs"),
+        ("English", "en"), ("Deutsch", "de"), ("Italiano", "it"), ("Español", "es"), ("Français", "fr"), ("Magyar", "hu"),
+        ("Polski", "pl"), ("Українська", "uk"), ("Русский", "ru"), ("Português", "pt")]
 
     private let trackPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let searchField = NSSearchField()
@@ -36,7 +46,12 @@ final class TranscriptViewController: NSViewController, NSTextViewDelegate, NSSe
         actions.menu = menu
         actions.toolTip = "Kopírovať alebo uložiť prepis"
 
-        let header = UI.header("Prepis", symbol: "text.alignleft", accessories: [actions])
+        let header = UI.header(isAI ? "AI prepis (Groq)" : "Prepis", symbol: isAI ? "waveform" : "text.alignleft", accessories: [actions])
+        if isAI {
+            menu.addItem(.separator())
+            menu.addItem(withTitle: "Nahrať AI prepis na Vimeo ako titulky…", action: #selector(uploadAIAsSubtitles), keyEquivalent: "").target = self
+            menu.addItem(withTitle: "Zmazať uložený AI prepis", action: #selector(deleteAI), keyEquivalent: "").target = self
+        }
 
         trackPopup.target = self
         trackPopup.action = #selector(trackChanged)
@@ -74,12 +89,38 @@ final class TranscriptViewController: NSViewController, NSTextViewDelegate, NSSe
         langRow.orientation = .horizontal
         langRow.spacing = 6
 
-        let stack = UI.vstack([header, trackPopup, langRow, searchField, UI.separator(), scrollView, bottom], spacing: 6)
+        // AI režim: jazyk reči + tlačidlo + priebeh
+        aiLangPopup.addItems(withTitles: TranscriptViewController.speechLangs.map { $0.0 })
+        aiLangPopup.controlSize = .small
+        aiLangPopup.font = .systemFont(ofSize: 11)
+        aiLangPopup.toolTip = "Jazyk, ktorým sa vo videu hovorí (automaticky ho rozpozná AI)"
+        if let saved = UserDefaults.standard.string(forKey: "aiSpeechLang"),
+           let i = TranscriptViewController.speechLangs.firstIndex(where: { $0.1 == saved }) { aiLangPopup.selectItem(at: i) }
+        aiButton = NSButton(title: "Vytvoriť AI prepis", image: NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil) ?? NSImage(),
+                            target: self, action: #selector(generateAI))
+        aiButton.imagePosition = .imageLeading
+        aiButton.bezelStyle = .rounded
+        aiButton.bezelColor = .controlAccentColor
+        aiButton.controlSize = .small
+        aiButton.font = .systemFont(ofSize: 11, weight: .semibold)
+        aiButton.setContentHuggingPriority(.required, for: .horizontal)
+        let aiRow = NSStackView(views: [aiLangPopup, aiButton])
+        aiRow.orientation = .horizontal
+        aiRow.spacing = 6
+        aiBar.style = .bar
+        aiBar.isIndeterminate = false
+        aiBar.minValue = 0
+        aiBar.maxValue = 1
+        aiBar.controlSize = .small
+        aiBar.isHidden = true
+
+        let top: [NSView] = isAI ? [header, aiRow, aiBar, langRow] : [header, trackPopup, langRow]
+        let stack = UI.vstack(top + [searchField, UI.separator(), scrollView, bottom], spacing: 6)
         root.addSubview(stack)
         UI.pin(stack, to: root)
         root.widthAnchor.constraint(greaterThanOrEqualToConstant: 220).isActive = true
         view = root
-        showMessage("Prepis sa zobrazí po otvorení videa.")
+        showMessage(isAI ? "AI prepis vytvoríte po otvorení videa." : "Prepis sa zobrazí po otvorení videa.")
     }
 
     // MARK: Načítanie
@@ -95,7 +136,99 @@ final class TranscriptViewController: NSViewController, NSTextViewDelegate, NSSe
     private var waitingForPlayer = false
     private var pendingPlayerURL: String?
 
+    // MARK: AI prepis (Groq)
+
+    private func loadAI(_ ref: VimeoVideoRef) {
+        self.ref = ref
+        cues = []
+        originalCues = []
+        translations = [:]
+        langPopup.removeAllItems()
+        langPopup.isEnabled = false
+        statusLabel.stringValue = ""
+        aiBar.isHidden = true
+        aiRunning = false
+        aiButton.isEnabled = true
+        if let c = AITranscriber.cached(ref) {
+            aiButton.title = "Prepísať znova"
+            showCues(c)
+        } else {
+            aiButton.title = "Vytvoriť AI prepis"
+            showMessage("Kliknite „Vytvoriť AI prepis“ – zvuk videa prepíše umelá inteligencia (Groq Whisper) aj s presnými časmi.\nHotový prepis sa uloží a pri ďalšom otvorení videa sa zobrazí hneď.")
+        }
+    }
+
+    @objc private func generateAI() {
+        guard let ref = ref, !aiRunning else { return }
+        guard AITranscriber.groqKey != nil else {
+            let a = NSAlert()
+            a.messageText = "Chýba Groq API kľúč"
+            a.informativeText = "AI prepis používa službu Groq. Kľúč je zadarmo: na console.groq.com sa prihláste, otvorte „API Keys“ → „Create API Key“ a vložte ho do Nastavení (⌘,)."
+            a.addButton(withTitle: "Otvoriť Nastavenia")
+            a.addButton(withTitle: "Otvoriť console.groq.com")
+            a.addButton(withTitle: "Zrušiť")
+            let handle: (NSApplication.ModalResponse) -> Void = { [weak self] r in
+                if r == .alertFirstButtonReturn { self?.onOpenSettings?() }
+                if r == .alertSecondButtonReturn { BrowserForwarder.shared.open([URL(string: "https://console.groq.com/keys")!]) }
+            }
+            if let w = view.window { a.beginSheetModal(for: w, completionHandler: handle) } else { handle(a.runModal()) }
+            return
+        }
+        let lang = TranscriptViewController.speechLangs[max(0, aiLangPopup.indexOfSelectedItem)].1
+        UserDefaults.standard.set(lang, forKey: "aiSpeechLang")
+        aiRunning = true
+        aiButton.isEnabled = false
+        aiBar.isHidden = false
+        aiBar.doubleValue = 0
+        showMessage("Pripravujem AI prepis…")
+        AITranscriber.run(ref: ref, language: lang.isEmpty ? nil : lang, progress: { [weak self] text, p in
+            guard let self = self, self.ref?.id == ref.id else { return }
+            self.statusLabel.stringValue = text
+            if p >= 0 { self.aiBar.doubleValue = p }
+            if self.cues.isEmpty { self.showMessage(text) }
+        }, completion: { [weak self] r in
+            guard let self = self, self.ref?.id == ref.id else { return }
+            self.aiRunning = false
+            self.aiButton.isEnabled = true
+            self.aiBar.isHidden = true
+            switch r {
+            case .success(let c):
+                if c.isEmpty { self.showMessage("AI vo videu nerozpoznala žiadnu reč."); return }
+                AITranscriber.store(ref, c)
+                self.aiButton.title = "Prepísať znova"
+                self.showCues(c)
+            case .failure(let e):
+                Diagnostics.shared.log("AI prepis", e.localizedDescription)
+                self.showMessage("AI prepis sa nepodaril.\n\(e.localizedDescription)")
+                self.statusLabel.stringValue = ""
+            }
+        })
+    }
+
+    @objc private func deleteAI() {
+        guard let ref = ref else { return }
+        AITranscriber.removeCached(ref)
+        loadAI(ref)
+    }
+
+    @objc private func uploadAIAsSubtitles() {
+        guard let ref = ref, !cues.isEmpty else { NSSound.beep(); return }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("AI prepis \(ref.id).srt")
+        do { try srtText().write(to: file, atomically: true, encoding: .utf8) } catch { NSSound.beep(); return }
+        askSubtitleOptions(file: file, ref: ref)
+    }
+
+    private func srtText() -> String {
+        func stamp(_ t: Double) -> String {
+            let ms = Int((t * 1000).rounded())
+            return String(format: "%02d:%02d:%02d,%03d", ms / 3_600_000, (ms / 60_000) % 60, (ms / 1000) % 60, ms % 1000)
+        }
+        return cues.enumerated().map { "\($0.offset + 1)\n\(stamp($0.element.start)) --> \(stamp(max($0.element.end, $0.element.start + 0.5)))\n\($0.element.text)\n" }
+            .joined(separator: "\n")
+    }
+
     func load(_ ref: VimeoVideoRef) {
+        if isAI { _ = view; loadAI(ref); return }
         _ = view
         self.ref = ref
         requestID = UUID()

@@ -205,6 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc func showBrowseMode(_ sender: Any?) { showMainWindow(nil); mainWindow?.setMode(.browse) }
     @objc func showVideoMode(_ sender: Any?) { showMainWindow(nil); mainWindow?.setMode(.video) }
     @objc func toggleTranscript(_ sender: Any?) { mainWindow?.togglePanel(.transcript) }
+    @objc func toggleAITranscript(_ sender: Any?) { mainWindow?.togglePanel(.ai) }
     @objc func toggleComments(_ sender: Any?) { mainWindow?.togglePanel(.comments) }
     @objc func toggleShare(_ sender: Any?) { mainWindow?.togglePanel(.share) }
     @objc func findInTranscript(_ sender: Any?) { mainWindow?.focusTranscriptSearch() }
@@ -249,6 +250,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let w = mainWindow
         guard let action = item.action else { return true }
         switch action {
+        case #selector(toggleAITranscript(_:)):
+            item.state = (w?.isPanelVisible(.ai) ?? true) ? .on : .off
+            return w != nil
         case #selector(toggleTranscript(_:)):
             item.state = (w?.isPanelVisible(.transcript) ?? true) ? .on : .off
             return w != nil

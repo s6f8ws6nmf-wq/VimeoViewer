@@ -7,6 +7,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
     private let tokenField = NSSecureTextField()
     private let tokenStatus = UI.label("", size: 11, color: .secondaryLabelColor)
     private let deeplField = NSSecureTextField()
+    private let groqField = NSSecureTextField()
     private var browsers: [(id: String, name: String)] = []
 
     init() {
@@ -60,9 +61,21 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         let deeplRow = NSStackView(views: [deeplField, deeplSave])
         deeplRow.orientation = .horizontal
 
+        let groqInfo = UI.wrappingLabel("AI prepis (panel pod Prepisom) prepíše zvuk videa službou Groq (Whisper). Kľúč je zadarmo: console.groq.com → API Keys → Create API Key.")
+        groqField.placeholderString = "Groq API kľúč (gsk_…)"
+        groqField.stringValue = AITranscriber.groqKey ?? ""
+        let groqSave = UI.button("Uložiť", target: self, action: #selector(saveGroq))
+        groqSave.setContentHuggingPriority(.required, for: .horizontal)
+        let groqGet = UI.button("Získať kľúč", symbol: "safari", target: self, action: #selector(openGroq))
+        groqGet.setContentHuggingPriority(.required, for: .horizontal)
+        let groqRow = NSStackView(views: [groqField, groqSave, groqGet])
+        groqRow.orientation = .horizontal
+
         let stack = UI.vstack([section("Odkazy na Vimeo"), linksInfo, defaultRow, browserRow,
                                UI.separator(),
                                section("Preklad prepisu"), trInfo, deeplRow,
+                               UI.separator(),
+                               section("AI prepis (Groq)"), groqInfo, groqRow,
                                UI.separator(),
                                section("Vimeo API token (nepovinné)"), tokenInfo, tokenRow, tokenBottom],
                               spacing: 10, insets: NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20))
@@ -115,6 +128,15 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         VimeoAPI.shared.token = tokenField.stringValue
         tokenField.stringValue = ""
         refresh()
+    }
+
+    @objc private func saveGroq() {
+        AITranscriber.groqKey = groqField.stringValue
+        groqField.window?.makeFirstResponder(nil)
+    }
+
+    @objc private func openGroq() {
+        BrowserForwarder.shared.open([URL(string: "https://console.groq.com/keys")!])
     }
 
     @objc private func saveDeepL() {
