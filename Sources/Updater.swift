@@ -9,16 +9,25 @@ final class Updater: NSObject {
 
     var currentVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
 
-    /// Tichá kontrola pri spustení (najviac raz za 6 hodín).
+    private var pendingDMG: String?
+    private var pendingVersion: String?
+    private var busy = false
+    private var timer: Timer?
+
+    /// Automatická kontrola: pri spustení a potom každých 6 hodín. Nová verzia sa stiahne sama na pozadí.
     func checkInBackground() {
-        let last = UserDefaults.standard.double(forKey: lastCheckKey)
-        guard Date().timeIntervalSince1970 - last > 6 * 3600 else { return }
         check(userInitiated: false)
+        if timer == nil {
+            timer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in self?.check(userInitiated: false) }
+        }
     }
 
     @objc func checkNow(_ sender: Any?) { check(userInitiated: true) }
 
     private func check(userInitiated: Bool) {
+        if let v = pendingVersion { askRestart(version: v); return }
+        guard !busy else { return }
+        busy = true
         var req = URLRequest(url: latestAPI)
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         req.setValue("VimeoViewer", forHTTPHeaderField: "User-Agent")
@@ -27,6 +36,7 @@ final class Updater: NSObject {
                 UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: self.lastCheckKey)
                 guard let d = data, let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any],
                       let tag = j["tag_name"] as? String else {
+                    self.busy = false
                     if userInitiated { self.alert("Aktualizácie sa nepodarilo overiť", error?.localizedDescription ?? "Skúste to neskôr.") }
                     return
                 }
@@ -34,12 +44,34 @@ final class Updater: NSObject {
                 let assets = j["assets"] as? [[String: Any]] ?? []
                 let dmg = assets.first(where: { ($0["name"] as? String) == "VimeoViewer.dmg" })?["browser_download_url"] as? String
                 if Updater.isNewer(latest, than: self.currentVersion), let s = dmg, let url = URL(string: s) {
-                    self.offer(version: latest, url: url)
-                } else if userInitiated {
-                    self.alert("Máte najnovšiu verziu", "Vimeo Viewer \(self.currentVersion) je aktuálny.")
+                    self.download(url, version: latest, showProgress: userInitiated)
+                } else {
+                    self.busy = false
+                    if userInitiated { self.alert("Máte najnovšiu verziu", "Vimeo Viewer \(self.currentVersion) je aktuálny.") }
                 }
             }
         }.resume()
+    }
+
+    /// Nová verzia je stiahnutá – reštartovať hneď, alebo ju nainštalovať pri zatvorení aplikácie.
+    private func askRestart(version: String) {
+        let a = NSAlert()
+        a.messageText = "Nová verzia \(version) je pripravená"
+        a.informativeText = "Aktualizácia sa stiahla na pozadí. Reštartovať aplikáciu teraz? Ak nie, nainštaluje sa sama pri zatvorení aplikácie."
+        a.addButton(withTitle: "Reštartovať teraz")
+        a.addButton(withTitle: "Pri zatvorení")
+        let handle: (NSApplication.ModalResponse) -> Void = { [weak self] r in
+            if r == .alertFirstButtonReturn, let dmg = self?.pendingDMG { self?.install(dmg: dmg, relaunch: true) }
+        }
+        if let w = NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible }) { a.beginSheetModal(for: w, completionHandler: handle) }
+        else { NSApp.activate(ignoringOtherApps: true); handle(a.runModal()) }
+    }
+
+    /// Volá sa pri ukončení aplikácie – nainštaluje stiahnutú aktualizáciu bez opätovného spustenia.
+    func installOnQuit() {
+        guard let dmg = pendingDMG else { return }
+        pendingDMG = nil
+        install(dmg: dmg, relaunch: false)
     }
 
     static func isNewer(_ a: String, than b: String) -> Bool {
@@ -52,19 +84,9 @@ final class Updater: NSObject {
         return false
     }
 
-    private func offer(version: String, url: URL) {
-        let a = NSAlert()
-        a.messageText = "Je dostupná nová verzia \(version)"
-        a.informativeText = "Máte verziu \(currentVersion). Aktualizovať teraz? Aplikácia sa po aktualizácii sama znova spustí."
-        a.addButton(withTitle: "Aktualizovať")
-        a.addButton(withTitle: "Neskôr")
-        NSApp.activate(ignoringOtherApps: true)
-        if a.runModal() == .alertFirstButtonReturn { download(url, version: version) }
-    }
-
     private var progressWindow: NSWindow?
 
-    private func download(_ url: URL, version: String) {
+    private func download(_ url: URL, version: String, showProgress: Bool) {
         let bar = NSProgressIndicator()
         bar.isIndeterminate = true
         bar.style = .bar
@@ -80,7 +102,7 @@ final class Updater: NSObject {
         w.title = "Aktualizácia"
         w.contentView = stack
         w.center()
-        w.makeKeyAndOrderFront(nil)
+        if showProgress { w.makeKeyAndOrderFront(nil) }
         progressWindow = w
 
         URLSession.shared.downloadTask(with: url) { tmp, resp, error in
@@ -92,17 +114,21 @@ final class Updater: NSObject {
             }
             DispatchQueue.main.async {
                 self.progressWindow?.close()
+                self.busy = false
                 guard let dmg = dmgPath else {
-                    self.alert("Aktualizácia zlyhala", error?.localizedDescription ?? "Súbor sa nepodarilo stiahnuť.")
+                    Diagnostics.shared.log("Aktualizácie", error?.localizedDescription ?? "sťahovanie zlyhalo")
+                    if showProgress { self.alert("Aktualizácia zlyhala", error?.localizedDescription ?? "Súbor sa nepodarilo stiahnuť.") }
                     return
                 }
-                self.install(dmg: dmg)
+                self.pendingDMG = dmg
+                self.pendingVersion = version
+                self.askRestart(version: version)
             }
         }.resume()
     }
 
     /// Po ukončení aplikácie pomocný skript nahradí aplikáciu novou verziou a znova ju spustí.
-    private func install(dmg: String) {
+    private func install(dmg: String, relaunch: Bool) {
         let appPath = Bundle.main.bundleURL.path
         let pid = ProcessInfo.processInfo.processIdentifier
         let mnt = FileManager.default.temporaryDirectory.appendingPathComponent("vv-update-mnt").path
@@ -119,14 +145,14 @@ final class Updater: NSObject {
         fi
         hdiutil detach -quiet \(q(mnt))
         rm -f \(q(dmg))
-        open \(q(appPath))
+        \(relaunch ? "open \(q(appPath))" : "")
         """
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/bash")
         p.arguments = ["-c", script]
         do {
             try p.run()
-            NSApp.terminate(nil)
+            if relaunch { NSApp.terminate(nil) }
         } catch {
             alert("Aktualizáciu sa nepodarilo spustiť", error.localizedDescription)
         }

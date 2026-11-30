@@ -133,14 +133,14 @@ const Library = {
     this.status('Načítavam knižnicu…');
     const me = await vv.api('GET', '/me?fields=name,uri');
     if (!me.ok) { this.status('Na zobrazenie knižnice sa prihláste do Vimea (ikona osoby hore vpravo).'); return; }
-    this.roots = [{ title: me.json.name || 'Moja knižnica', owner: '/me', folder: null, children: null, open: true, icon: '🎬' }];
+    this.roots = [{ title: me.json.name || 'Moja knižnica', owner: '/me', folder: null, children: null, open: true, icon: 'library' }];
     const teams = await vv.api('GET', '/me/teams?per_page=50');
     const seen = new Set([me.json.uri]);
     for (const t of (teams.ok && teams.json.data) || []) {
       const o = t.owner || t.user || t;
       if (!o || !o.uri || !o.uri.startsWith('/users/') || seen.has(o.uri)) continue;
       seen.add(o.uri);
-      this.roots.push({ title: o.name || t.name || 'Tím', owner: o.uri, folder: null, children: null, open: false, icon: '👥' });
+      this.roots.push({ title: o.name || t.name || 'Tím', owner: o.uri, folder: null, children: null, open: false, icon: 'team' });
     }
     const savedOwner = LS.get('libOwner', '/me');
     const root = this.roots.find(r => r.owner === savedOwner) || this.roots[0];
@@ -159,7 +159,7 @@ const Library = {
     while (path) {
       const r = await vv.api('GET', path);
       if (!r.ok) break;
-      for (const d of r.json.data || []) if (d.type === 'folder' && d.folder) kids.push({ title: d.folder.name, owner: node.owner, folder: d.folder.uri, parent: node, children: null, open: false, icon: '📁' });
+      for (const d of r.json.data || []) if (d.type === 'folder' && d.folder) kids.push({ title: d.folder.name, owner: node.owner, folder: d.folder.uri, parent: node, children: null, open: false, icon: 'folder' });
       path = r.json.paging && r.json.paging.next;
     }
     node.children = kids; node.loading = false;
@@ -174,7 +174,7 @@ const Library = {
       for (const f of this.favorites) {
         const d = document.createElement('div');
         d.className = 'tnode' + (cur && cur.folder === f.uri && this.owner === f.owner ? ' sel' : '');
-        d.innerHTML = `<span class="tw"></span>⭐ ${esc(f.path[f.path.length - 1].title)}`;
+        d.innerHTML = `<span class="tw"></span><span class="ti fav">${icon('starFill', 15)}</span>${esc(f.path[f.path.length - 1].title)}`;
         d.onclick = () => this.openFavorite(f);
         d.oncontextmenu = async e => { e.preventDefault(); if (await vv.menu([{ id: 'rm', label: 'Odobrať z obľúbených' }]) === 'rm') this.toggleFav(f.owner, f.path); };
         tree.appendChild(d);
@@ -187,7 +187,7 @@ const Library = {
       d.className = 'tnode' + (sel ? ' sel' : '');
       d.style.paddingLeft = (6 + depth * 14) + 'px';
       const expandable = !node.children || node.children.length;
-      d.innerHTML = `<span class="tw">${expandable ? (node.open ? '▾' : '▸') : ''}</span>${node.icon} ${esc(node.title)}`;
+      d.innerHTML = `<span class="tw">${expandable ? (node.open ? '▾' : '▸') : ''}</span><span class="ti">${icon(node.icon, 15)}</span>${esc(node.title)}`;
       d.title = node.title;
       d.querySelector('.tw').onclick = e => { e.stopPropagation(); node.open = !node.open; if (node.open) this.loadChildren(node); this.renderTree(); };
       d.onclick = () => { node.open = true; this.loadChildren(node); this.openNode(node); };
@@ -233,7 +233,7 @@ const Library = {
     const cur = this.stack[this.stack.length - 1];
     const canStar = this.stack.length > 1 && !this.query;
     $('btnStar').classList.toggle('hidden', !canStar);
-    if (canStar) $('btnStar').textContent = this.isFav(this.owner, cur.folder) ? '★' : '☆';
+    if (canStar) setIcon($('btnStar'), this.isFav(this.owner, cur.folder) ? 'starFill' : 'star');
   },
 
   async load() {
@@ -293,7 +293,7 @@ const Library = {
       const c = document.createElement('div'); c.className = 'card';
       if (row.folder) {
         const fav = this.isFav(this.owner, row.uri);
-        c.innerHTML = `<div class="thumb folder">📁</div><div class="t">${esc(row.name)}</div><div class="m">${fav ? '★ ' : ''}Priečinok${row.date ? ' · ' + df(row.date) : ''}</div>`;
+        c.innerHTML = `<div class="thumb folder">${icon('folder', 54)}</div><div class="t">${esc(row.name)}</div><div class="m">${fav ? '★ ' : ''}Priečinok${row.date ? ' · ' + df(row.date) : ''}</div>`;
         c.onclick = () => { this.stack.push({ title: row.name, owner: this.owner, folder: row.uri }); this.query = null; $('libSearch').value = ''; this.load(); };
         c.oncontextmenu = async e => {
           e.preventDefault();
@@ -350,7 +350,7 @@ const Player = {
     this.time = start || 0; this.duration = 0;
     if (typeof Vimeo === 'undefined') { log('Prehrávač', 'player.js sa nenačítal'); return; }
     const p = this.p = new Vimeo.Player(f);
-    p.on('timeupdate', d => { this.time = d.seconds; this.duration = d.duration; Controls.time(d.seconds, d.duration); Transcript.update(d.seconds); Share.updateTime(d.seconds); });
+    p.on('timeupdate', d => { this.time = d.seconds; this.duration = d.duration; Controls.time(d.seconds, d.duration); Transcript.update(d.seconds); AITranscript.update(d.seconds); Share.updateTime(d.seconds); });
     const st = () => Promise.all([p.getPaused(), p.getVolume(), p.getPlaybackRate().catch(() => 1), p.getMuted().catch(() => false)])
       .then(([paused, vol, rate, muted]) => Controls.state(paused, vol, rate, muted)).catch(() => {});
     const opts = () => Promise.all([p.getTextTracks().catch(() => []), p.getQualities().catch(() => [])]).then(([t, q]) => Controls.options(t, q));
@@ -390,9 +390,9 @@ const Controls = {
     this.anchorAt = performance.now();
     this.playing = !paused; this.rate = rate || 1;
     if (this.playing && !this.raf) this.raf = requestAnimationFrame(() => this.loop());
-    $('cPlay').textContent = paused ? '▶' : '⏸';
+    setIcon($('cPlay'), paused ? 'play' : 'pause');
     this.muted = muted || vol === 0; if (vol > 0) this.lastVol = vol;
-    $('cVol').value = this.muted ? 0 : vol; $('cMute').textContent = this.muted ? '🔇' : '🔊';
+    $('cVol').value = this.muted ? 0 : vol; setIcon($('cMute'), this.muted ? 'mute' : 'volume');
     $('cRate').value = String(rate);
   },
   options(tracks, qualities) {
@@ -446,7 +446,7 @@ const Video = {
     this.ref = { id: ref.id, hash: ref.hash }; this.title = null; this.author = null;
     $('placeholder') && $('placeholder').remove();
     Player.load(this.ref, start || 0);
-    Transcript.load(this.ref); Comments.load(this.ref); Share.load(this.ref);
+    Transcript.load(this.ref); AITranscript.load(this.ref); Comments.load(this.ref); Share.load(this.ref);
     $('address').value = pageURL(this.ref);
     setTitle('Načítavam…', '');
     const r = await vv.api('GET', `${apiPath(this.ref)}?fields=name,user.name,link`);
@@ -611,9 +611,9 @@ const Transcript = {
     const st = t => { const ms = Math.round(t * 1000); return `${String(Math.floor(ms / 3600000)).padStart(2, '0')}:${String(Math.floor(ms / 60000) % 60).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')},${String(ms % 1000).padStart(3, '0')}`; };
     return this.cues.map((c, i) => `${i + 1}\n${st(c.start)} --> ${st(Math.max(c.end, c.start + 0.5))}\n${c.text}\n`).join('\n');
   },
-  async uploadSubtitles() {
+  async uploadSubtitles(given) {
     if (!this.ref) return;
-    const [file] = await vv.chooseFiles({ title: 'Vyberte titulky', filters: [{ name: 'Titulky', extensions: ['srt', 'vtt', 'dfxp', 'ttml', 'xml', 'scc', 'sami', 'smi'] }] });
+    const [file] = given ? [given] : await vv.chooseFiles({ title: 'Vyberte titulky', filters: [{ name: 'Titulky', extensions: ['srt', 'vtt', 'dfxp', 'ttml', 'xml', 'scc', 'sami', 'smi'] }] });
     if (!file) return;
     const name = file.split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
     Modal.open(`<h2>Nahrať titulky na Vimeo</h2><p class="small">${esc(file)}</p>
@@ -625,8 +625,7 @@ const Transcript = {
     $('sYes').onclick = async () => {
       const lang = $('sLang').value, kind = $('sKind').value, nm = $('sName').value || name;
       Modal.close();
-      const txt = await vv.readFile(file);
-      if (txt) { const c = parseVTT(txt); if (c.length) this.setOriginal(c); }
+      if (!given) { const txt = await vv.readFile(file); if (txt) { const c = parseVTT(txt); if (c.length) this.setOriginal(c); } }
       $('tStatus').textContent = 'Nahrávam titulky…';
       const r = await vv.uploadSubtitles(this.ref, file, lang, kind, nm);
       if (r.ok) { Modal.alert('Hotovo', `Titulky „${nm}“ sú nahraté na Vimeo. Vimeo ich môže chvíľu spracúvať.`); setTimeout(() => this.load(this.ref), 4000); }
@@ -648,6 +647,127 @@ $('tMenu').onclick = async () => {
   if (id === 'srt' && t.cues.length) vv.saveText(`Titulky ${Video.title || ''}.srt`, t.srt());
   if (id === 'up') t.uploadSubtitles();
 };
+
+// ====================================================== AI prepis (Groq)
+const SPEECH = [['Jazyk reči: automaticky', ''], ['Slovenčina', 'sk'], ['Čeština', 'cs'], ['English', 'en'], ['Deutsch', 'de'], ['Italiano', 'it'],
+  ['Español', 'es'], ['Français', 'fr'], ['Magyar', 'hu'], ['Polski', 'pl'], ['Українська', 'uk'], ['Русский', 'ru'], ['Português', 'pt']];
+const AITranscript = {
+  ref: null, original: [], cues: [], translations: {}, cur: -1, running: false, trReq: 0,
+  init() {
+    $('aiSpeech').innerHTML = SPEECH.map(([n, c]) => `<option value="${c}">${n}</option>`).join('');
+    $('aiSpeech').value = LS.get('aiSpeechLang', '');
+    this.msg('AI prepis vytvoríte po otvorení videa.');
+  },
+  load(ref) {
+    this.ref = ref; this.original = []; this.cues = []; this.translations = {}; this.cur = -1;
+    $('aiLang').innerHTML = ''; $('aiLang').disabled = true; $('aiStatus').textContent = '';
+    if (!this.running) $('aiBar').classList.add('hidden');
+    const c = LS.get('ai:' + ref.id, null);
+    if (c && c.length) { this.setGo(true); this.setOriginal(c); }
+    else { this.setGo(false); this.msg('Kliknite „Vytvoriť AI prepis“ – zvuk videa prepíše umelá inteligencia (Groq Whisper) aj s presnými časmi. Hotový prepis sa uloží a pri ďalšom otvorení videa sa zobrazí hneď.'); }
+  },
+  setGo(done) { $('aiGo').innerHTML = icon('sparkles', 16) + (done ? 'Prepísať znova' : 'Vytvoriť AI prepis'); },
+  async go() {
+    if (!this.ref || this.running) return;
+    const s = await vv.settingsGet();
+    if (!s.groqKey) {
+      if (await Modal.confirm('Chýba Groq API kľúč', 'AI prepis používa službu Groq. Kľúč je zadarmo: na console.groq.com sa prihláste, otvorte „API Keys“ → „Create API Key“ a vložte ho do Nastavení.', 'Otvoriť Nastavenia')) Settings.show();
+      return;
+    }
+    const lang = $('aiSpeech').value; LS.set('aiSpeechLang', lang);
+    const ref = this.ref;
+    this.running = true; $('aiGo').disabled = true; $('aiBar').classList.remove('hidden'); $('aiBar').value = 0;
+    this.msg('Pripravujem AI prepis…');
+    const r = await vv.aiTranscribe(ref, lang || null);
+    this.running = false; $('aiGo').disabled = false; $('aiBar').classList.add('hidden');
+    if (!this.ref || this.ref.id !== ref.id) { if (r.ok && r.cues.length) LS.set('ai:' + ref.id, r.cues); return; }
+    if (r.ok && r.cues.length) { LS.set('ai:' + ref.id, r.cues); this.setGo(true); this.setOriginal(r.cues); }
+    else { this.msg(r.ok ? 'AI vo videu nerozpoznala žiadnu reč.' : 'AI prepis sa nepodaril. ' + r.error); $('aiStatus').textContent = ''; }
+  },
+  setOriginal(cues) {
+    this.original = cues; this.translations = {};
+    const orig = detectLang(cues.map(c => c.text));
+    const sel = $('aiLang');
+    sel.innerHTML = `<option value="">Originál${orig ? ' – ' + esc(langName(orig)) : ''}</option>` +
+      LANGS.filter(l => !(orig || '').startsWith(l[1])).map(l => `<option value="${l[1]}">Preklad: ${esc(l[0])}</option>`).join('');
+    sel.disabled = false;
+    const target = LS.get('transcriptTargetLang', 'sk');
+    if (target && orig && !orig.startsWith(target)) { sel.value = target; this.translate(target); }
+    else { sel.value = ''; this.show(cues); }
+  },
+  async translate(code) {
+    if (this.translations[code]) { this.show(this.translations[code], 'Preklad'); return; }
+    const id = ++this.trReq;
+    if (!this.cues.length) this.show(this.original, 'Prekladám…');
+    $('aiStatus').textContent = 'Prekladám…';
+    const s = await vv.settingsGet();
+    const r = await vv.translate(this.original.map(c => c.text), code, s.deeplKey || '');
+    if (id !== this.trReq) return;
+    if (!r.ok) { $('aiLang').value = ''; this.show(this.original, 'Preklad zlyhal – zobrazený originál'); return; }
+    const t = this.original.map((c, i) => ({ ...c, text: r.texts[i] }));
+    this.translations[code] = t;
+    this.show(t, 'Preklad');
+  },
+  msg(s) { $('aiList').innerHTML = `<div class="status">${esc(s)}</div>`; },
+  show(cues, note) {
+    this.cues = cues; this.cur = -1;
+    const q = $('aiSearch').value.trim().toLowerCase();
+    const list = $('aiList'); list.innerHTML = '';
+    cues.forEach((c, i) => {
+      if (q && !c.text.toLowerCase().includes(q)) return;
+      const d = document.createElement('div'); d.className = 'cue'; d.dataset.i = i;
+      let text = esc(c.text);
+      if (q) text = text.replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => `<mark>${m}</mark>`);
+      d.innerHTML = `<span class="tc">${fmt(c.start)}</span>${text}`;
+      d.onclick = () => Player.seek(c.start);
+      list.appendChild(d);
+    });
+    if (!list.children.length) this.msg(q ? 'Nič sa nenašlo.' : 'Prepis je prázdny.');
+    $('aiStatus').textContent = note || `${cues.length} úsekov`;
+  },
+  update(t) {
+    if (!this.cues.length) return;
+    let lo = 0, hi = this.cues.length - 1, f = -1;
+    while (lo <= hi) { const m = (lo + hi) >> 1; if (this.cues[m].start <= t + 0.15) { f = m; lo = m + 1; } else hi = m - 1; }
+    if (f === this.cur) return;
+    const list = $('aiList');
+    const old = list.querySelector('.cue.cur'); if (old) old.classList.remove('cur');
+    this.cur = f;
+    const el = list.querySelector(`.cue[data-i="${f}"]`);
+    if (el) { el.classList.add('cur'); if ($('aiFollow').checked) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  },
+};
+AITranscript.init();
+$('aiGo').onclick = () => AITranscript.go();
+$('aiLang').onchange = e => { const c = e.target.value; LS.set('transcriptTargetLang', c); if (!c) AITranscript.show(AITranscript.original); else AITranscript.translate(c); };
+$('aiSearch').oninput = () => AITranscript.cues.length && AITranscript.show(AITranscript.cues, $('aiStatus').textContent);
+vv.on('ai-progress', ({ text, p }) => {
+  if (!AITranscript.running) return;
+  $('aiStatus').textContent = text;
+  if (p >= 0) $('aiBar').value = p;
+  if (!AITranscript.cues.length) AITranscript.msg(text);
+});
+$('aiMenu').onclick = async () => {
+  const a = AITranscript;
+  const id = await vv.menu([{ id: 'c1', label: 'Kopírovať prepis s časmi' }, { id: 'c2', label: 'Kopírovať iba text' }, { id: 'txt', label: 'Uložiť ako .txt…' },
+    { id: 'srt', label: 'Uložiť ako titulky .srt…' }, '-', { id: 'up', label: 'Nahrať AI prepis na Vimeo ako titulky…' }, { id: 'del', label: 'Zmazať uložený AI prepis' }]);
+  if (!a.cues.length && id !== 'del') return;
+  const T = { cues: a.cues, text: Transcript.text, srt: Transcript.srt };
+  if (id === 'c1') { vv.copy(Transcript.text.call(T, true)); toast('✓ Skopírované'); }
+  if (id === 'c2') { vv.copy(Transcript.text.call(T, false)); toast('✓ Skopírované'); }
+  if (id === 'txt') vv.saveText(`AI prepis ${Video.title || ''}.txt`, Transcript.text.call(T, true));
+  if (id === 'srt') vv.saveText(`AI titulky ${Video.title || ''}.srt`, Transcript.srt.call(T));
+  if (id === 'up') { const f = await vv.writeTemp(`AI prepis ${a.ref.id}.srt`, Transcript.srt.call(T)); Transcript.uploadSubtitles(f); }
+  if (id === 'del' && a.ref) { try { localStorage.removeItem('ai:' + a.ref.id); } catch {} a.load(a.ref); }
+};
+
+// ====================================================== Aktualizácie
+vv.on('update-ready', v => {
+  $('updateText').textContent = `Nová verzia ${v} je stiahnutá a pripravená.`;
+  $('updateBar').classList.remove('hidden');
+});
+$('updateNow').onclick = () => vv.updateRestart();
+$('updateLater').onclick = () => { $('updateBar').classList.add('hidden'); toast('Aktualizácia sa nainštaluje pri zatvorení aplikácie.'); };
 
 // ====================================================== Komentáre
 const FIELDS = 'uri,text,created_on,user.name,user.link,metadata.connections.replies';
@@ -959,9 +1079,14 @@ const Settings = {
       <h3>Preklad prepisu</h3>
       <p>Predvolene prekladá Google Prekladač. Pre kvalitnejší preklad zadajte kľúč DeepL (bezplatný účet na deepl.com/pro-api).</p>
       <div class="field"><span>DeepL kľúč:</span><input id="deeplKey" type="password" value="${esc(s.deeplKey || '')}"></div>
+      <h3>AI prepis (Groq)</h3>
+      <p>Panel „AI prepis“ prepíše zvuk videa službou Groq (Whisper) aj s presnými časmi. Kľúč je zadarmo: console.groq.com → API Keys → Create API Key.</p>
+      <div class="field"><span>Groq kľúč:</span><input id="groqKey" type="password" placeholder="gsk_…" value="${esc(s.groqKey || '')}"></div>
+      <button id="groqGet">Získať kľúč na console.groq.com</button>
       <div class="btns"><button class="primary" id="setSave">Uložiť a zavrieť</button></div>`);
     $('setDefault').onclick = () => vv.makeDefaultBrowser();
-    $('setSave').onclick = async () => { await vv.settingsSet({ deeplKey: $('deeplKey').value.trim() }); Modal.close(); };
+    $('groqGet').onclick = () => vv.openExternal('https://console.groq.com/keys');
+    $('setSave').onclick = async () => { await vv.settingsSet({ deeplKey: $('deeplKey').value.trim(), groqKey: $('groqKey').value.trim() }); Modal.close(); };
   },
 };
 
@@ -980,10 +1105,11 @@ const Help = {
       sec('Knižnica', ['Vľavo je strom priečinkov – ▸ rozbalí podpriečinky, kliknutím priečinok otvoríte.', 'Vpravo je mriežka: priečinky, potom videá. Cesta hore slúži na návrat, ‹ ide o úroveň vyššie.', 'Obľúbené: ☆ pri ceste alebo pravý klik na priečinok. Obľúbené sú navrchu bočného panela.', 'Pravý klik na video: Otvoriť, Stiahnuť, Kopírovať odkaz. „Nahrať video…“ (Ctrl+U) nahrá videá do otvoreného priečinka.']) +
       sec('Video a ovládanie', ['Ovládanie je v lište pod videom: prehrať/pauza (Ctrl+Enter), ±10 s, čas, časová os, hlasitosť, rýchlosť, titulky (CC), kvalita, obraz v obraze, celá obrazovka.', 'Bodky na časovej osi sú komentáre – oranžové od kolaborátorov, modré s časom v texte. Prejdite myšou pre text, kliknite pre skok.']) +
       sec('Prepis', ['Prepis sa načíta automaticky. Kliknutím na vetu pretočíte video, aktuálna veta sa zvýrazňuje.', '„Jazyk“: originál alebo preklad (slovenčina, čeština, angličtina…). Voľbu si aplikácia pamätá.', 'Menu ⋯: kopírovať, uložiť .txt / .srt, nahrať vlastné titulky na Vimeo. Hľadanie: Ctrl+F.']) +
+      sec('AI prepis (Groq)', ['Panel „AI prepis“ pod Prepisom: zvoľte jazyk reči (alebo automaticky) a kliknite „Vytvoriť AI prepis“. Zvuk videa prepíše umelá inteligencia Groq (Whisper) aj s presnými časmi.', 'Hotový prepis sa uloží – pri ďalšom otvorení videa sa zobrazí hneď. Funguje klik na vetu, hľadanie, preklad, export a nahratie ako titulky na Vimeo (menu ⋯).', 'Potrebný je bezplatný Groq kľúč (☰ → Nastavenia) a prístup k súboru videa (sťahovanie povolené).']) +
       sec('Komentáre', ['Kliknite do poľa komentára – video sa zastaví a zaznamená sa čas (štítok ⏱). Napíšte text a stlačte Pridať alebo Enter. Rovnako Ctrl+K.', 'Pod komentárom: Odpovedať, Upraviť, Zmazať (vlastné komentáre alebo všetky, ak ste vlastník videa).']) +
       sec('Zdieľanie a menu Video', ['Review link: odkaz, cez ktorý môžu ostatní pozerať a komentovať (kopírovať, e-mail, otvoriť).', 'Menu „Video ▾“: Nahradiť video novým súborom (nová verzia – odkaz aj komentáre ostanú), Stiahnuť, Nahrať titulky, Otvoriť na vimeo.com.', 'Lišta: kopírovať odkaz (aj od aktuálneho času), embed kód, QR kód, sociálne siete.']) +
       sec('Odkazy z iných aplikácií', ['Menu ☰ → Nastavenia → „Nastaviť ako predvolený prehliadač“. Vimeo odkazy sa potom otvoria tu, ostatné vo vašom prehliadači.']) +
-      sec('Aktualizácie a problémy', ['Aplikácia pri spustení sama skontroluje novú verziu (☰ → Skontrolovať aktualizácie…).', '☰ → Diagnostika: zopakujte problém, skopírujte text a pošlite ho.']) +
+      sec('Aktualizácie a problémy', ['Aktualizácie sú automatické: nová verzia sa stiahne na pozadí a dole sa zobrazí „Reštartovať teraz“. Ak nekliknete, nainštaluje sa sama pri zatvorení aplikácie.', '☰ → Diagnostika: zopakujte problém, skopírujte text a pošlite ho.']) +
       `<div class="btns"><button class="primary" id="mOk">Zavrieť</button></div>`);
     $('mOk').onclick = () => Modal.close();
   },

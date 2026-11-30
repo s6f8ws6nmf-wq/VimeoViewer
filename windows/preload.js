@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('vv', {
   copy: text => inv('copy', text),
   chooseFiles: opts => inv('choose-files', opts),
   readFile: file => inv('read-file', file),
+  writeTemp: (name, text) => inv('write-temp', name, text),
   saveText: (name, text) => inv('save-text', name, text),
   upload: opts => inv('upload', opts),
   download: (url, name) => inv('download', url, name),
@@ -35,8 +36,10 @@ contextBridge.exposeInMainWorld('vv', {
   makeDefaultBrowser: () => inv('make-default-browser'),
   appInfo: () => inv('app-info'),
   menu: items => inv('menu', items),
+  aiTranscribe: (ref, lang) => inv('ai-transcribe', ref, lang),
+  updateRestart: () => inv('update-restart'),
   on: (channel, cb) => {
-    const ok = ['open-video', 'transfers', 'upload-finished', 'translate-progress'];
+    const ok = ['open-video', 'transfers', 'upload-finished', 'translate-progress', 'ai-progress', 'update-progress', 'update-ready'];
     if (ok.includes(channel)) ipcRenderer.on(channel, (e, ...a) => cb(...a));
   },
 });

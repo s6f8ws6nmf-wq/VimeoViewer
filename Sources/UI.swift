@@ -79,6 +79,15 @@ enum UI {
         return (sv, tv)
     }
 
+    /// Priesvitné (vibrancy) pozadie v štýle macOS Big Sur a novších.
+    static func vibrant(_ material: NSVisualEffectView.Material = .sidebar) -> NSVisualEffectView {
+        let v = NSVisualEffectView()
+        v.material = material
+        v.blendingMode = .behindWindow
+        v.state = .followsWindowActiveState
+        return v
+    }
+
     static func separator() -> NSBox {
         let b = NSBox()
         b.boxType = .separator

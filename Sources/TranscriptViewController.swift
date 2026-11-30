@@ -29,7 +29,7 @@ final class TranscriptViewController: NSViewController, NSTextViewDelegate, NSSe
     private var requestID = UUID()
 
     override func loadView() {
-        let root = NSView()
+        let root = UI.vibrant(.sidebar)
         let actions = NSPopUpButton(frame: .zero, pullsDown: true)
         actions.isBordered = false
         actions.setContentHuggingPriority(.required, for: .horizontal)
@@ -72,6 +72,8 @@ final class TranscriptViewController: NSViewController, NSTextViewDelegate, NSSe
         let (sv, tv) = UI.scrollingTextView()
         scrollView = sv
         textView = tv
+        sv.drawsBackground = false
+        tv.drawsBackground = false
         textView.delegate = self
 
         let bottom = NSStackView(views: [followCheckbox, NSView(), statusLabel])

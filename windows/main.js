@@ -374,28 +374,60 @@ function isNewer(a, b) {
   return false;
 }
 
+let pendingInstaller = null;   // stiahnutý inštalátor novej verzie
+let updateVersion = null;
+let updateBusy = false;
+
+/// Kontrola + automatické stiahnutie novej verzie na pozadí. Nainštaluje sa pri zatvorení
+/// aplikácie alebo hneď po kliknutí na „Reštartovať“ v aplikácii.
 async function checkUpdates(userInitiated) {
+  if (updateBusy) return;
+  if (pendingInstaller) { if (win) win.webContents.send('update-ready', updateVersion); return; }
+  updateBusy = true;
   try {
     const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { 'User-Agent': 'VimeoViewer', Accept: 'application/vnd.github+json' } });
     const j = await r.json();
     const latest = String(j.tag_name || '').replace(/^v/, '');
     const asset = (j.assets || []).find(a => a.name === 'VimeoViewer-Setup.exe');
-    if (asset && isNewer(latest, app.getVersion())) {
-      const res = await dialog.showMessageBox(win, { type: 'info', buttons: ['Aktualizovať', 'Neskôr'], defaultId: 0,
-        message: `Je dostupná nová verzia ${latest}`, detail: `Máte verziu ${app.getVersion()}. Aplikácia sa po aktualizácii sama znova spustí.` });
-      if (res.response !== 0) return;
-      const d = await fetch(asset.browser_download_url);
-      const file = path.join(os.tmpdir(), 'VimeoViewer-Setup.exe');
-      fs.writeFileSync(file, Buffer.from(await d.arrayBuffer()));
-      spawn(file, ['--updated'], { detached: true, stdio: 'ignore' }).unref();
-      app.quit();
-    } else if (userInitiated) {
-      dialog.showMessageBox(win, { message: 'Máte najnovšiu verziu', detail: `Vimeo Viewer ${app.getVersion()} je aktuálny.` });
+    if (!asset || !isNewer(latest, app.getVersion())) {
+      if (userInitiated) dialog.showMessageBox(win, { message: 'Máte najnovšiu verziu', detail: `Vimeo Viewer ${app.getVersion()} je aktuálny.` });
+      return;
     }
+    log('Aktualizácie', `sťahujem ${app.getVersion()} → ${latest}`);
+    if (win) win.webContents.send('update-progress', { version: latest, p: 0 });
+    const d = await fetch(asset.browser_download_url);
+    if (!d.ok || !d.body) throw new Error('HTTP ' + d.status);
+    const total = Number(d.headers.get('content-length')) || asset.size || 0;
+    const file = path.join(os.tmpdir(), `VimeoViewer-Setup-${latest}.exe`);
+    const out = fs.createWriteStream(file);
+    let got = 0, last = -1;
+    const reader = d.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      got += value.length;
+      if (!out.write(Buffer.from(value))) await new Promise(res => out.once('drain', res));
+      const pct = total ? Math.floor(got / total * 100) : 0;
+      if (pct !== last) { last = pct; if (win) win.webContents.send('update-progress', { version: latest, p: pct / 100 }); }
+    }
+    await new Promise(res => out.end(res));
+    if (total && got < total) throw new Error('Sťahovanie sa prerušilo.');
+    pendingInstaller = file;
+    updateVersion = latest;
+    if (win) win.webContents.send('update-ready', latest);
   } catch (e) {
     log('Aktualizácie', e.message);
     if (userInitiated) dialog.showMessageBox(win, { type: 'warning', message: 'Aktualizácie sa nepodarilo overiť', detail: e.message });
-  }
+  } finally { updateBusy = false; }
+}
+
+function installUpdate(restart) {
+  if (!pendingInstaller || !fs.existsSync(pendingInstaller)) return false;
+  // NSIS: /S = tichá inštalácia, --force-run = po inštalácii znova spustiť aplikáciu
+  const args = restart ? ['/S', '--force-run'] : ['/S'];
+  spawn(pendingInstaller, args, { detached: true, stdio: 'ignore' }).unref();
+  pendingInstaller = null;
+  return true;
 }
 
 // ---------- IPC ----------
@@ -423,6 +455,7 @@ ipcMain.handle('choose-files', async (e, opts) => {
     filters: opts.filters, title: opts.title });
   return r.canceled ? [] : r.filePaths;
 });
+ipcMain.handle('write-temp', (e, name, text) => { const p = path.join(os.tmpdir(), name.replace(/[\\/:*?"<>|]/g, '-')); fs.writeFileSync(p, text, 'utf8'); return p; });
 ipcMain.handle('read-file', (e, file) => { try { return fs.readFileSync(file, 'utf8'); } catch { return null; } });
 ipcMain.handle('save-text', async (e, name, text) => {
   const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), name) });
@@ -457,6 +490,7 @@ ipcMain.handle('diag', () => diag.join('\n'));
 ipcMain.handle('diag-log', (e, src, msg) => { log(src, msg); return true; });
 ipcMain.handle('diag-clear', () => { diag.length = 0; return true; });
 ipcMain.handle('check-updates', () => checkUpdates(true));
+ipcMain.handle('update-restart', () => { if (installUpdate(true)) app.exit(0); return true; });
 ipcMain.handle('default-browser-status', async () => ({ isDefault: await isDefaultBrowser(), fallback: settings.fallbackBrowser || null }));
 ipcMain.handle('make-default-browser', async () => {
   await rememberFallbackBrowser();
@@ -470,6 +504,111 @@ ipcMain.handle('menu', (e, items) => new Promise(resolve => {
     click: () => { picked = true; resolve(i.id); } });
   Menu.buildFromTemplate(tpl).popup({ window: win, callback: () => setTimeout(() => { if (!picked) resolve(null); }, 80) });
 }));
+
+// ---------- AI prepis (Groq Whisper) ----------
+const GROQ_BASE = 'https://api.groq.com/openai';
+const AI_CHUNK = 900;   // sekúnd na jednu časť
+function ffmpegPath() {
+  try { return require('ffmpeg-static').replace('app.asar', 'app.asar.unpacked'); } catch { return null; }
+}
+const aiSend = (text, p) => { if (win) win.webContents.send('ai-progress', { text, p }); };
+
+async function aiMediaURL(ref) {
+  const ap = ref.hash ? `/videos/${ref.id}:${ref.hash}` : `/videos/${ref.id}`;
+  const r = await api('GET', `${ap}?fields=duration,download,play,files`);
+  if (!r.ok) throw new Error('Súbor videa sa nepodarilo zistiť: ' + r.error);
+  const c = [];
+  for (const d of r.json.download || []) if (d.link) c.push([d.size || 1e12, d.link]);
+  for (const p of (r.json.play && r.json.play.progressive) || []) if (p.link) c.push([p.width || 1e6, p.link]);
+  for (const f of r.json.files || []) if (f.link && f.quality !== 'hls' && f.quality !== 'dash') c.push([f.size || 1e12, f.link]);
+  if (!c.length) throw new Error('Vimeo k tomuto videu neposkytuje súbor na spracovanie (sťahovanie je vypnuté alebo nemáte oprávnenie). AI prepis potrebuje prístup k súboru videa.');
+  c.sort((a, b) => a[0] - b[0]);
+  return { url: c[0][1], duration: r.json.duration || 0 };
+}
+
+function runFfmpeg(args, duration) {
+  return new Promise((resolve, reject) => {
+    const bin = ffmpegPath();
+    if (!bin || !fs.existsSync(bin)) return reject(new Error('Chýba ffmpeg v aplikácii.'));
+    const p = spawn(bin, args, { windowsHide: true });
+    let err = '';
+    p.stdout.on('data', d => {
+      const m = String(d).match(/out_time_ms=(\d+)/g);
+      if (m && duration) {
+        const t = Number(m[m.length - 1].split('=')[1]) / 1e6;
+        aiSend(`Spracúvam zvuk videa… ${Math.min(100, Math.round(t / duration * 100))} %`, 0.05 + 0.3 * Math.min(1, t / duration));
+      }
+    });
+    p.stderr.on('data', d => { err += d; if (err.length > 4000) err = err.slice(-4000); });
+    p.on('error', reject);
+    p.on('close', code => code === 0 ? resolve() : reject(new Error('Spracovanie zvuku zlyhalo: ' + err.trim().split('\n').pop())));
+  });
+}
+
+async function groqPart(file, key, language, prompt) {
+  for (let attempt = 0; ; attempt++) {
+    const form = new FormData();
+    form.append('file', new Blob([fs.readFileSync(file)], { type: 'audio/ogg' }), 'part.ogg');
+    form.append('model', 'whisper-large-v3-turbo');
+    form.append('response_format', 'verbose_json');
+    form.append('timestamp_granularities[]', 'segment');
+    form.append('temperature', '0');
+    if (language) form.append('language', language);
+    if (prompt) form.append('prompt', prompt.slice(-600));
+    let r;
+    try {
+      r = await fetch(GROQ_BASE + '/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: form, signal: AbortSignal.timeout(300000) });
+    } catch (e) {
+      if (attempt < 3) { await new Promise(res => setTimeout(res, 5000)); continue; }
+      throw new Error('Groq: bez spojenia (' + e.message + ').');
+    }
+    const body = await r.json().catch(() => ({}));
+    if (r.status === 429 || r.status >= 500) {
+      if (attempt < 6) { aiSend(r.status === 429 ? 'Groq: dosiahnutý bezplatný limit – čakám a skúsim znova…' : 'Groq je preťažený – skúsim znova…', -1); await new Promise(res => setTimeout(res, r.status === 429 ? 30000 : 8000)); continue; }
+      throw new Error(r.status === 429 ? 'Groq: vyčerpaný bezplatný limit (za hodinu / deň). Skúste neskôr.' : 'Groq je nedostupný (HTTP ' + r.status + ').');
+    }
+    if (!r.ok) {
+      const msg = (body.error && body.error.message) || 'HTTP ' + r.status;
+      log('AI prepis', 'Groq → ' + r.status + ' ' + msg);
+      throw new Error(r.status === 401 ? 'Neplatný Groq API kľúč – skontrolujte ho v Nastaveniach.' : 'Groq: ' + msg);
+    }
+    return (body.segments || [])
+      .filter(s => s && typeof s.text === 'string' && s.text.trim() && !(s.no_speech_prob > 0.6 && s.avg_logprob < -0.8))
+      .map(s => ({ start: Number(s.start) || 0, end: Number(s.end) || 0, text: s.text.trim() }));
+  }
+}
+
+async function aiTranscribe(ref, language) {
+  const key = (settings.groqKey || '').trim();
+  if (!key) return { ok: false, error: 'Chýba Groq API kľúč. Zadajte ho v ☰ → Nastavenia – je zadarmo na console.groq.com.' };
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'vv-ai-'));
+  try {
+    aiSend('Zisťujem súbor videa…', 0.02);
+    const { url, duration } = await aiMediaURL(ref);
+    aiSend('Spracúvam zvuk videa…', 0.05);
+    await runFfmpeg(['-hide_banner', '-nostats', '-loglevel', 'error', '-progress', 'pipe:1', '-y', '-i', url, '-vn', '-ac', '1', '-ar', '16000',
+      '-c:a', 'libopus', '-b:a', '24k', '-f', 'segment', '-segment_time', String(AI_CHUNK), '-reset_timestamps', '1',
+      path.join(work, 'part%03d.ogg')], duration);
+    const parts = fs.readdirSync(work).filter(f => f.endsWith('.ogg')).sort();
+    if (!parts.length) throw new Error('Video nemá zvukovú stopu.');
+    const all = [];
+    let prompt = '';
+    for (let i = 0; i < parts.length; i++) {
+      aiSend(`AI prepisuje (časť ${i + 1} z ${parts.length})…`, 0.35 + 0.65 * i / parts.length);
+      const segs = await groqPart(path.join(work, parts[i]), key, language, prompt);
+      for (const s of segs) all.push({ start: s.start + i * AI_CHUNK, end: s.end + i * AI_CHUNK, text: s.text });
+      prompt = segs.map(s => s.text).join(' ');
+    }
+    aiSend('Hotovo', 1);
+    return { ok: true, cues: all };
+  } catch (e) {
+    log('AI prepis', e.message);
+    return { ok: false, error: e.message };
+  } finally {
+    fs.rm(work, { recursive: true, force: true }, () => {});
+  }
+}
+ipcMain.handle('ai-transcribe', (e, ref, language) => aiTranscribe(ref, language));
 
 // ---------- Preklad ----------
 async function translate(texts, target, deeplKey) {
@@ -547,6 +686,9 @@ if (!app.requestSingleInstanceLock()) {
     const u = findURL(process.argv);
     if (u) pendingURL = normalize(u);
     setTimeout(() => checkUpdates(false), 5000);
+    setInterval(() => checkUpdates(false), 6 * 3600 * 1000);
   });
   app.on('window-all-closed', () => app.quit());
+  // Stiahnutá aktualizácia sa nainštaluje pri zatvorení aplikácie.
+  app.on('will-quit', () => { installUpdate(false); });
 }

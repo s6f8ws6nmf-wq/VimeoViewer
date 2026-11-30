@@ -65,6 +65,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        // Stiahnutá aktualizácia sa nainštaluje pri zatvorení aplikácie.
+        Updater.shared.installOnQuit()
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         // Aplikácia ostáva bežať, aby mohla ďalej prijímať a presmerovávať odkazy.
         return false

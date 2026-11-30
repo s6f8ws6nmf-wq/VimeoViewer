@@ -66,7 +66,7 @@ final class CommentsViewController: NSViewController, NSTextViewDelegate, NSText
     }()
 
     override func loadView() {
-        let root = NSView()
+        let root = UI.vibrant(.sidebar)
 
         let refresh = UI.iconButton(symbol: "arrow.clockwise", tooltip: "Obnoviť komentáre", target: self, action: #selector(reload))
         let web = UI.iconButton(symbol: "safari", tooltip: "Zobraziť komentáre na vimeo.com", target: self, action: #selector(openOnWeb))
@@ -76,6 +76,8 @@ final class CommentsViewController: NSViewController, NSTextViewDelegate, NSText
         let (sv, tv) = UI.scrollingTextView()
         scrollView = sv
         textView = tv
+        sv.drawsBackground = false
+        tv.drawsBackground = false
         textView.delegate = self
 
         // Box zobrazený, keď chýba API token.

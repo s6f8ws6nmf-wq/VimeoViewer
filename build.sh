@@ -54,7 +54,7 @@ printf 'APPL????' > "$APP/Contents/PkgInfo"
 echo "▶︎ Vytváram ikonu…"
 ICONSET="$BUILD/AppIcon.iconset"
 rm -rf "$ICONSET"; mkdir -p "$ICONSET"
-if xcrun swift Tools/make_icon.swift "$BUILD/icon_1024.png" >/dev/null 2>&1; then
+if { [ -f Tools/icon_1024.png ] && cp Tools/icon_1024.png "$BUILD/icon_1024.png"; } || xcrun swift Tools/make_icon.swift "$BUILD/icon_1024.png" >/dev/null 2>&1; then
   for s in 16 32 128 256 512; do
     sips -z $s $s "$BUILD/icon_1024.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
     d=$((s * 2))

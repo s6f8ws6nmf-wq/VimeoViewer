@@ -867,7 +867,8 @@ final class GridItem: NSCollectionViewItem {
         let v = GridItemView()
         thumb.imageScaling = .scaleProportionallyUpOrDown
         thumb.wantsLayer = true
-        thumb.layer?.cornerRadius = 8
+        thumb.layer?.cornerRadius = 12
+        thumb.layer?.cornerCurve = .continuous
         thumb.layer?.masksToBounds = true
         titleField.font = .systemFont(ofSize: 13, weight: .semibold)
         titleField.lineBreakMode = .byTruncatingTail
@@ -904,7 +905,8 @@ final class GridItem: NSCollectionViewItem {
         if isFolder {
             thumb.image = NSImage(systemSymbolName: "folder.fill", accessibilityDescription: "Priečinok")
             thumb.contentTintColor = NSColor(red: 0.30, green: 0.72, blue: 0.82, alpha: 1)
-            thumb.layer?.backgroundColor = NSColor.quaternaryLabelColor.withAlphaComponent(0.08).cgColor
+            thumb.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.12).cgColor
+            thumb.contentTintColor = .controlAccentColor
             thumb.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 56, weight: .regular)
             thumb.imageScaling = .scaleNone
         } else {

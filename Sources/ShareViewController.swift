@@ -27,7 +27,7 @@ final class ShareViewController: NSViewController {
     private var reviewLink: URL?
 
     override func loadView() {
-        let root = NSView()
+        let root = UI.vibrant(.titlebar)
 
         let headIcon = NSImageView(image: NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: "Zdieľanie") ?? NSImage())
         headIcon.contentTintColor = .secondaryLabelColor

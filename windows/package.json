@@ -19,10 +19,26 @@
     "appId": "sk.local.vimeoviewer",
     "productName": "Vimeo Viewer",
     "artifactName": "VimeoViewer-Setup.${ext}",
-    "directories": { "buildResources": "build", "output": "dist" },
-    "files": ["main.js", "preload.js", "renderer/**/*", "package.json"],
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*",
+      "package.json"
+    ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64", "arm64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
       "icon": "build/icon.ico"
     },
     "nsis": {
@@ -34,6 +50,19 @@
       "shortcutName": "Vimeo Viewer",
       "include": "build/installer.nsh"
     },
-    "protocols": [{ "name": "Vimeo Viewer", "schemes": ["vimeoviewer"] }]
+    "protocols": [
+      {
+        "name": "Vimeo Viewer",
+        "schemes": [
+          "vimeoviewer"
+        ]
+      }
+    ],
+    "asarUnpack": [
+      "node_modules/ffmpeg-static/**"
+    ]
+  },
+  "dependencies": {
+    "ffmpeg-static": "5.2.0"
   }
 }
