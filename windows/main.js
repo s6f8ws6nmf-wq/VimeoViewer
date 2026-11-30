@@ -423,9 +423,16 @@ async function checkUpdates(userInitiated) {
 
 function installUpdate(restart) {
   if (!pendingInstaller || !fs.existsSync(pendingInstaller)) return false;
-  // NSIS: /S = tichá inštalácia, --force-run = po inštalácii znova spustiť aplikáciu
-  const args = restart ? ['/S', '--force-run'] : ['/S'];
-  spawn(pendingInstaller, args, { detached: true, stdio: 'ignore' }).unref();
+  // Inštalátor sa spustí až po úplnom zatvorení aplikácie (cmd počká ~3 s).
+  // NSIS: /S = tichá inštalácia, --force-run = po inštalácii znova spustiť aplikáciu.
+  const cmd = `ping -n 4 127.0.0.1 >nul & "${pendingInstaller}" /S${restart ? ' --force-run' : ''}`;
+  try {
+    spawn('cmd.exe', ['/d', '/c', cmd], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    log('Aktualizácie', `spúšťam inštalátor ${updateVersion}${restart ? ' (s reštartom)' : ''}`);
+  } catch (e) {
+    log('Aktualizácie', 'inštalátor sa nepodarilo spustiť: ' + e.message);
+    return false;
+  }
   pendingInstaller = null;
   return true;
 }

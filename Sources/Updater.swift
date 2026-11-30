@@ -128,33 +128,84 @@ final class Updater: NSObject {
     }
 
     /// Po ukončení aplikácie pomocný skript nahradí aplikáciu novou verziou a znova ju spustí.
-    private func install(dmg: String, relaunch: Bool) {
-        let appPath = Bundle.main.bundleURL.path
-        let pid = ProcessInfo.processInfo.processIdentifier
-        let mnt = FileManager.default.temporaryDirectory.appendingPathComponent("vv-update-mnt").path
-        func q(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-        let script = """
-        while kill -0 \(pid) 2>/dev/null; do sleep 0.3; done
-        mkdir -p \(q(mnt))
-        hdiutil attach -nobrowse -noautoopen -quiet -mountpoint \(q(mnt)) \(q(dmg)) || exit 1
-        NEW=\(q(mnt))/"Vimeo Viewer.app"
-        if [ -d "$NEW" ]; then
-          rm -rf \(q(appPath)).old
-          mv \(q(appPath)) \(q(appPath)).old && ditto "$NEW" \(q(appPath)) && rm -rf \(q(appPath)).old || mv \(q(appPath)).old \(q(appPath))
-          xattr -cr \(q(appPath)) 2>/dev/null
-        fi
-        hdiutil detach -quiet \(q(mnt))
-        rm -f \(q(dmg))
-        \(relaunch ? "open \(q(appPath))" : "")
-        """
+    /// Spustí príkaz a vráti (kód, výstup).
+    @discardableResult
+    private func sh(_ args: [String]) -> (Int32, String) {
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/bash")
-        p.arguments = ["-c", script]
+        p.executableURL = URL(fileURLWithPath: args[0])
+        p.arguments = Array(args.dropFirst())
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = pipe
+        do { try p.run() } catch { return (-1, error.localizedDescription) }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return (p.terminationStatus, String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// Nainštaluje novú verziu ešte počas behu aplikácie (krok po kroku, s kontrolou),
+    /// potom ju prípadne znova spustí. Pri chybe ukáže presný dôvod.
+    private func install(dmg: String, relaunch: Bool) {
+        let fm = FileManager.default
+        let appURL = Bundle.main.bundleURL
+        let dir = appURL.deletingLastPathComponent()
+        func fail(_ msg: String) {
+            Diagnostics.shared.log("Aktualizácie", "inštalácia zlyhala: \(msg)")
+            if relaunch {
+                alert("Aktualizácia sa nepodarila", msg + "\n\nNovú verziu môžete nainštalovať ručne: https://github.com/s6f8ws6nmf-wq/VimeoViewer/releases/latest")
+            }
+        }
+        if appURL.path.contains("/AppTranslocation/") {
+            fail("macOS spustil aplikáciu z dočasného umiestnenia (ochrana pre aplikácie stiahnuté z internetu). Presuňte Vimeo Viewer do priečinka Aplikácie, v Termináli spustite: xattr -cr \"/Applications/Vimeo Viewer.app\" a otvorte ju odtiaľ.")
+            return
+        }
+        guard fm.isWritableFile(atPath: dir.path) else {
+            fail("Nemám oprávnenie zapisovať do priečinka \(dir.path).")
+            return
+        }
+        let mnt = fm.temporaryDirectory.appendingPathComponent("vv-update-\(UUID().uuidString)").path
+        try? fm.createDirectory(atPath: mnt, withIntermediateDirectories: true)
+        let att = sh(["/usr/bin/hdiutil", "attach", "-nobrowse", "-noautoopen", "-noverify", "-mountpoint", mnt, dmg])
+        guard att.0 == 0 else { fail("DMG sa nepodarilo otvoriť: \(att.1)"); return }
+        defer {
+            sh(["/usr/bin/hdiutil", "detach", "-force", mnt])
+            try? fm.removeItem(atPath: dmg)
+        }
+        let newApp = URL(fileURLWithPath: mnt).appendingPathComponent("Vimeo Viewer.app")
+        guard fm.fileExists(atPath: newApp.appendingPathComponent("Contents/MacOS/VimeoViewer").path) else {
+            fail("Stiahnutý balík je neúplný."); return
+        }
+        let staging = dir.appendingPathComponent(".Vimeo Viewer.update.app")
+        let old = dir.appendingPathComponent(".Vimeo Viewer.old.app")
+        try? fm.removeItem(at: staging)
+        try? fm.removeItem(at: old)
+        let cp = sh(["/usr/bin/ditto", newApp.path, staging.path])
+        guard cp.0 == 0 else { fail("Kopírovanie novej verzie zlyhalo: \(cp.1)"); return }
+        sh(["/usr/bin/xattr", "-cr", staging.path])
         do {
-            try p.run()
-            if relaunch { NSApp.terminate(nil) }
+            try fm.moveItem(at: appURL, to: old)
+            do {
+                try fm.moveItem(at: staging, to: appURL)
+            } catch {
+                try? fm.moveItem(at: old, to: appURL)   // vrátiť pôvodnú verziu
+                throw error
+            }
+            try? fm.removeItem(at: old)
         } catch {
-            alert("Aktualizáciu sa nepodarilo spustiť", error.localizedDescription)
+            try? fm.removeItem(at: staging)
+            fail("Novú verziu sa nepodarilo vložiť: \(error.localizedDescription)")
+            return
+        }
+        pendingDMG = nil
+        pendingVersion = nil
+        Diagnostics.shared.log("Aktualizácie", "nainštalovaná nová verzia do \(appURL.path)")
+        if relaunch {
+            let q = "'" + appURL.path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/sh")
+            p.arguments = ["-c", "sleep 1; /usr/bin/open \(q)"]
+            try? p.run()
+            NSApp.terminate(nil)
         }
     }
 
