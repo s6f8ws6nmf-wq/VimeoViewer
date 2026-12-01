@@ -68,7 +68,10 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         groqSave.setContentHuggingPriority(.required, for: .horizontal)
         let groqGet = UI.button("Získať kľúč", symbol: "safari", target: self, action: #selector(openGroq))
         groqGet.setContentHuggingPriority(.required, for: .horizontal)
-        let groqRow = NSStackView(views: [groqField, groqSave, groqGet])
+        let groqHelp = NSButton(title: "", target: AppDelegate.shared, action: #selector(AppDelegate.showGroqHelp(_:)))
+        groqHelp.bezelStyle = .helpButton
+        groqHelp.toolTip = "Návod krok za krokom"
+        let groqRow = NSStackView(views: [groqField, groqSave, groqGet, groqHelp])
         groqRow.orientation = .horizontal
 
         let stack = UI.vstack([section("Odkazy na Vimeo"), linksInfo, defaultRow, browserRow,

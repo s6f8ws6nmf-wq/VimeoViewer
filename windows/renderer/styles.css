@@ -223,3 +223,10 @@ mark { background: rgba(23,213,255,.45); color: #fff; border-radius: 3px; paddin
 }
 @media (max-width: 520px) { .seg button { padding: 5px 9px; } #btnReview { display: none; } #cTime { display: none; } }
 @media (max-height: 560px) { #videoCol { min-height: 0; } }
+
+.qhelp { width: 20px; height: 20px; padding: 0; border-radius: 50%; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center;
+  background: rgba(26,183,234,.18); color: var(--o1); border: 1px solid rgba(26,183,234,.45); box-shadow: none; cursor: pointer; flex: none; }
+.qhelp:hover { background: var(--grad); color: #fff; }
+#modalBox a.ext { color: var(--o1); cursor: pointer; text-decoration: underline; }
+#modalBox h3.flash { animation: flash 1.6s ease-out; border-radius: 6px; }
+@keyframes flash { 0% { background: rgba(26,183,234,.45); } 100% { background: transparent; } }

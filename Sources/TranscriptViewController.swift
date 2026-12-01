@@ -46,7 +46,12 @@ final class TranscriptViewController: NSViewController, NSTextViewDelegate, NSSe
         actions.menu = menu
         actions.toolTip = "Kopírovať alebo uložiť prepis"
 
-        let header = UI.header(isAI ? "AI prepis (Groq)" : "Prepis", symbol: isAI ? "waveform" : "text.alignleft", accessories: [actions])
+        let help = NSButton(title: "", target: AppDelegate.shared, action: #selector(AppDelegate.showGroqHelp(_:)))
+        help.bezelStyle = .helpButton
+        help.controlSize = .small
+        help.toolTip = "Ako získať a vložiť bezplatný Groq API kľúč – návod krok za krokom"
+        help.setContentHuggingPriority(.required, for: .horizontal)
+        let header = UI.header(isAI ? "AI prepis (Groq)" : "Prepis", symbol: isAI ? "waveform" : "text.alignleft", accessories: isAI ? [help, actions] : [actions])
         if isAI {
             menu.addItem(.separator())
             menu.addItem(withTitle: "Nahrať AI prepis na Vimeo ako titulky…", action: #selector(uploadAIAsSubtitles), keyEquivalent: "").target = self
@@ -168,13 +173,13 @@ final class TranscriptViewController: NSViewController, NSTextViewDelegate, NSSe
         guard AITranscriber.groqKey != nil else {
             let a = NSAlert()
             a.messageText = "Chýba Groq API kľúč"
-            a.informativeText = "AI prepis používa službu Groq. Kľúč je zadarmo: na console.groq.com sa prihláste, otvorte „API Keys“ → „Create API Key“ a vložte ho do Nastavení (⌘,)."
+            a.informativeText = "AI prepis používa službu Groq. Kľúč je zadarmo a vytvoríte ho za 2 minúty – pozrite si podrobný návod krok za krokom."
             a.addButton(withTitle: "Otvoriť Nastavenia")
-            a.addButton(withTitle: "Otvoriť console.groq.com")
+            a.addButton(withTitle: "Zobraziť návod")
             a.addButton(withTitle: "Zrušiť")
             let handle: (NSApplication.ModalResponse) -> Void = { [weak self] r in
                 if r == .alertFirstButtonReturn { self?.onOpenSettings?() }
-                if r == .alertSecondButtonReturn { BrowserForwarder.shared.open([URL(string: "https://console.groq.com/keys")!]) }
+                if r == .alertSecondButtonReturn { AppDelegate.shared.showGroqHelp(nil) }
             }
             if let w = view.window { a.beginSheetModal(for: w, completionHandler: handle) } else { handle(a.runModal()) }
             return

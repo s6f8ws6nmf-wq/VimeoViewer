@@ -35,6 +35,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// Návod otvorený priamo na časti o Groq API kľúči (tlačidlo ? v AI paneli).
+    @objc func showGroqHelp(_ sender: Any?) {
+        showHelp(sender)
+        DispatchQueue.main.async { [weak self] in self?.helpWindow?.scroll(to: HelpWindowController.groqSection) }
+    }
+
     @objc func showDiagnostics(_ sender: Any?) {
         if diagnosticsWindow == nil { diagnosticsWindow = DiagnosticsWindowController() }
         diagnosticsWindow?.refresh()

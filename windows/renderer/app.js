@@ -671,7 +671,7 @@ const AITranscript = {
     if (!this.ref || this.running) return;
     const s = await vv.settingsGet();
     if (!s.groqKey) {
-      if (await Modal.confirm('Chýba Groq API kľúč', 'AI prepis používa službu Groq. Kľúč je zadarmo: na console.groq.com sa prihláste, otvorte „API Keys“ → „Create API Key“ a vložte ho do Nastavení.', 'Otvoriť Nastavenia')) Settings.show();
+      if (await Modal.confirm('Chýba Groq API kľúč', 'AI prepis používa službu Groq. Kľúč je zadarmo a vytvoríte ho za 2 minúty – pozrite si podrobný návod krok za krokom.', 'Zobraziť návod')) Help.show('groq');
       return;
     }
     const lang = $('aiSpeech').value; LS.set('aiSpeechLang', lang);
@@ -738,6 +738,7 @@ const AITranscript = {
   },
 };
 AITranscript.init();
+$('aiHelp').onclick = () => Help.show('groq');
 $('aiGo').onclick = () => AITranscript.go();
 $('aiLang').onchange = e => { const c = e.target.value; LS.set('transcriptTargetLang', c); if (!c) AITranscript.show(AITranscript.original); else AITranscript.translate(c); };
 $('aiSearch').oninput = () => AITranscript.cues.length && AITranscript.show(AITranscript.cues, $('aiStatus').textContent);
@@ -808,7 +809,7 @@ const Summary = {
     if (!this.ref || this.running) return;
     const s = await vv.settingsGet();
     if (!s.groqKey) {
-      if (await Modal.confirm('Chýba Groq API kľúč', 'AI zhrnutie používa bezplatný Groq API kľúč (rovnaký ako AI prepis). Vytvoríte ho na console.groq.com a vložíte do Nastavení.', 'Otvoriť Nastavenia')) Settings.show();
+      if (await Modal.confirm('Chýba Groq API kľúč', 'AI zhrnutie používa bezplatný Groq API kľúč (rovnaký ako AI prepis). Vytvoríte ho za 2 minúty – pozrite si podrobný návod krok za krokom.', 'Zobraziť návod')) Help.show('groq');
       return;
     }
     let cues = AITranscript.original, source = 'AI prepisu';
@@ -846,6 +847,7 @@ const Summary = {
   },
 };
 Summary.init();
+$('sHelp').onclick = () => Help.show('groq');
 $('sGo').onclick = () => Summary.go();
 $('sLang').onchange = () => { LS.set('summaryLang', $('sLang').value); if (!Summary.running && Summary.ref) Summary.showCached(); };
 vv.on('summary-progress', text => { if (Summary.running) $('sStatus').textContent = text; });
@@ -1177,17 +1179,18 @@ const Settings = {
       <h3>AI prepis (Groq)</h3>
       <p>Karta „AI prepis“ prepíše zvuk videa službou Groq (Whisper) aj s presnými časmi. Kľúč je zadarmo: console.groq.com → API Keys → Create API Key.</p>
       <div class="field"><span>Groq kľúč:</span><input id="groqKey" type="password" placeholder="gsk_…" value="${esc(s.groqKey || '')}"></div>
-      <button id="groqGet">Získať kľúč na console.groq.com</button>
+      <button id="groqGet">Získať kľúč na console.groq.com</button> <button id="groqHelp">Návod krok za krokom</button>
       <div class="btns"><button class="primary" id="setSave">Uložiť a zavrieť</button></div>`);
     $('setDefault').onclick = () => vv.makeDefaultBrowser();
     $('groqGet').onclick = () => vv.openExternal('https://console.groq.com/keys');
+    $('groqHelp').onclick = () => Help.show('groq');
     $('setSave').onclick = async () => { await vv.settingsSet({ deeplKey: $('deeplKey').value.trim(), groqKey: $('groqKey').value.trim() }); Modal.close(); };
   },
 };
 
 const Help = {
-  show() {
-    const sec = (t, items) => `<h3>${t}</h3><ul>${items.map(i => `<li>${i}</li>`).join('')}</ul>`;
+  show(anchor) {
+    const sec = (t, items, id) => `<h3${id ? ` id="help-${id}"` : ''}>${t}</h3><ul>${items.map(i => `<li>${i}</li>`).join('')}</ul>`;
     Modal.open(`<h2>Vimeo Viewer – návod</h2>` +
       sec('Inštalácia a nastavenie', [
         'Spustite <code>VimeoViewer-Setup.exe</code>. Windows ukáže modré okno „Systém Windows ochránil váš počítač“, lebo aplikácia nie je podpísaná certifikátom. Kliknite <b>Ďalšie informácie → Spustiť aj tak</b>. Inštalácia prebehne sama a vytvorí odkaz na ploche aj v ponuke Štart.',
@@ -1200,14 +1203,31 @@ const Help = {
       sec('Knižnica', ['Vľavo je strom priečinkov – ▸ rozbalí podpriečinky, kliknutím priečinok otvoríte.', 'Vpravo je mriežka: priečinky, potom videá. Cesta hore slúži na návrat, ‹ ide o úroveň vyššie.', 'Obľúbené: ☆ pri ceste alebo pravý klik na priečinok. Obľúbené sú navrchu bočného panela.', 'Pravý klik na video: Otvoriť, Stiahnuť, Kopírovať odkaz. „Nahrať video…“ (Ctrl+U) nahrá videá do otvoreného priečinka.']) +
       sec('Video a ovládanie', ['Ovládanie je v lište pod videom: prehrať/pauza (Ctrl+Enter), ±10 s, čas, časová os, hlasitosť, rýchlosť, titulky (CC), kvalita, obraz v obraze, celá obrazovka.', 'Bodky na časovej osi sú komentáre – oranžové od kolaborátorov, modré s časom v texte. Prejdite myšou pre text, kliknite pre skok.']) +
       sec('Prepis', ['Prepis sa načíta automaticky. Kliknutím na vetu pretočíte video, aktuálna veta sa zvýrazňuje.', '„Jazyk“: originál alebo preklad (slovenčina, čeština, angličtina…). Voľbu si aplikácia pamätá.', 'Menu ⋯: kopírovať, uložiť .txt / .srt, nahrať vlastné titulky na Vimeo. Hľadanie: Ctrl+F.']) +
+      sec('AI prepis – ako sa pripojiť ku Groq (API kľúč)', [
+        'AI prepis aj AI zhrnutie používajú službu <b>Groq</b>. Potrebujete vlastný <b>API kľúč</b> – je <b>zadarmo</b>, bez platobnej karty. Stačí ho vytvoriť raz, trvá to asi 2 minúty.',
+        '<b>1. Otvorte Groq:</b> <a class="ext" data-url="https://console.groq.com/keys">console.groq.com/keys</a> (alebo tlačidlo „Získať kľúč“ v ☰ → Nastavenia).',
+        '<b>2. Prihláste sa / zaregistrujte:</b> kliknite <b>Sign in</b> (alebo <b>Sign up</b>) a zvoľte <b>Continue with Google</b>, GitHub alebo e-mail. Pri e-maile vám príde prihlasovací odkaz/kód – otvorte ho.',
+        '<b>3. API Keys:</b> po prihlásení otvorte v ľavom menu <b>API Keys</b> (adresa console.groq.com/keys).',
+        '<b>4. Vytvorte kľúč:</b> kliknite <b>Create API Key</b>, ako názov napíšte napr. <i>Vimeo Viewer</i> a potvrďte <b>Submit</b>.',
+        '<b>5. Skopírujte kľúč:</b> zobrazí sa dlhý text začínajúci <code>gsk_</code>. Kliknite na ikonu kopírovania (alebo ho označte a Ctrl+C). <b>Groq ho ukáže iba raz</b> – ak ho stratíte, jednoducho vytvorte nový.',
+        '<b>6. Vložte kľúč do aplikácie:</b> ☰ (vpravo hore) → <b>Nastavenia</b> → pole <b>Groq kľúč</b> → kliknite doň a vložte <b>Ctrl+V</b> → <b>Uložiť a zavrieť</b>.',
+        '<b>7. Hotovo:</b> otvorte video → panel Prepis → karta <b>AI prepis</b> → zvoľte jazyk reči (alebo automaticky) → <b>Vytvoriť AI prepis</b>. Potom môžete v karte <b>AI zhrnutie</b> kliknúť <b>Zhrnúť video</b>.',
+        '<b>Limity:</b> bezplatný účet má limit na množstvo zvuku a textu za hodinu/deň. Pri jeho dosiahnutí aplikácia chvíľu počká a pokračuje sama; pri veľmi dlhých videách to môže trvať dlhšie.',
+        '<b>Problémy:</b> „Neplatný Groq API kľúč“ – kľúč je zle skopírovaný (chýba časť alebo je navyše medzera), vytvorte nový a vložte ho znova. „Súbor videa nie je dostupný“ – musíte byť prihlásený a mať k videu prístup (vlastník/tím alebo povolené sťahovanie).',
+        '<b>Súkromie:</b> na prepis sa zvuk videa posiela službe Groq. Kľúč je uložený iba vo vašom počítači.',
+      ], 'groq') +
       sec('AI zhrnutie', ['Nad prepisom je prepínač: Automatický (titulky z Vimea) | AI prepis (Groq Whisper) | AI zhrnutie.', 'Karta „AI zhrnutie“ → „Zhrnúť video“: AI (Groq Llama) napíše zhrnutie, kľúčové momenty s časmi, kapitoly a postavy/témy. Použije AI prepis, ak existuje, inak automatický prepis. Časy sú klikateľné.', 'Hotové zhrnutie sa uloží; menu ⋯: kopírovať, uložiť .txt, zmazať. Potrebný je ten istý bezplatný Groq kľúč ako pre AI prepis.']) +
-      sec('AI prepis (Groq)', ['Karta „AI prepis“: zvoľte jazyk reči (alebo automaticky) a kliknite „Vytvoriť AI prepis“. Zvuk videa prepíše umelá inteligencia Groq (Whisper) aj s presnými časmi.', 'Hotový prepis sa uloží – pri ďalšom otvorení videa sa zobrazí hneď. Funguje klik na vetu, hľadanie, preklad, export a nahratie ako titulky na Vimeo (menu ⋯).', 'Potrebný je bezplatný Groq kľúč (☰ → Nastavenia) a prístup k súboru videa (sťahovanie povolené).']) +
+      sec('AI prepis (Groq)', ['Karta „AI prepis“: zvoľte jazyk reči (alebo automaticky) a kliknite „Vytvoriť AI prepis“. Zvuk videa prepíše umelá inteligencia Groq (Whisper) aj s presnými časmi.', 'Hotový prepis sa uloží – pri ďalšom otvorení videa sa zobrazí hneď. Funguje klik na vetu, hľadanie, preklad, export a nahratie ako titulky na Vimeo (menu ⋯).', 'Potrebný je bezplatný Groq kľúč – postup je vyššie v časti „Ako sa pripojiť ku Groq“ – a prístup k súboru videa.']) +
       sec('Komentáre', ['Kliknite do poľa komentára – video sa zastaví a zaznamená sa čas (štítok ⏱). Napíšte text a stlačte Pridať alebo Enter. Rovnako Ctrl+K.', 'Pod komentárom: Odpovedať, Upraviť, Zmazať (vlastné komentáre alebo všetky, ak ste vlastník videa).']) +
       sec('Zdieľanie a menu Video', ['Review link: odkaz, cez ktorý môžu ostatní pozerať a komentovať (kopírovať, e-mail, otvoriť).', 'Menu „Video ▾“: Nahradiť video novým súborom (nová verzia – odkaz aj komentáre ostanú), Stiahnuť, Nahrať titulky, Otvoriť na vimeo.com.', 'Lišta: kopírovať odkaz (aj od aktuálneho času), embed kód, QR kód, sociálne siete.']) +
       sec('Odkazy z iných aplikácií', ['Menu ☰ → Nastavenia → „Nastaviť ako predvolený prehliadač“. Vimeo odkazy sa potom otvoria tu, ostatné vo vašom prehliadači.']) +
       sec('Aktualizácie a problémy', ['Aktualizácie sú automatické: nová verzia sa stiahne na pozadí a dole sa zobrazí „Reštartovať teraz“. Ak nekliknete, nainštaluje sa sama pri zatvorení aplikácie.', '☰ → Diagnostika: zopakujte problém, skopírujte text a pošlite ho.']) +
       `<div class="btns"><button class="primary" id="mOk">Zavrieť</button></div>`);
     $('mOk').onclick = () => Modal.close();
+    $('modalBox').querySelectorAll('a.ext').forEach(a => a.onclick = () => vv.openExternal(a.dataset.url));
+    $('modalBox').scrollTop = 0;
+    const t = anchor && document.getElementById('help-' + anchor);
+    if (t) { t.scrollIntoView({ block: 'start' }); t.classList.add('flash'); }
   },
 };
 

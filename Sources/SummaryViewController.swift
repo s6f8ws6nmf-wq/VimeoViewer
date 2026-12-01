@@ -115,7 +115,12 @@ final class SummaryViewController: NSViewController, NSTextViewDelegate {
         menu.addItem(.separator())
         menu.addItem(withTitle: "Zmazať uložené zhrnutie", action: #selector(deleteCached), keyEquivalent: "").target = self
         actions.menu = menu
-        let header = UI.header("AI zhrnutie", symbol: "sparkles", accessories: [actions])
+        let help = NSButton(title: "", target: AppDelegate.shared, action: #selector(AppDelegate.showGroqHelp(_:)))
+        help.bezelStyle = .helpButton
+        help.controlSize = .small
+        help.toolTip = "Ako získať a vložiť bezplatný Groq API kľúč – návod krok za krokom"
+        help.setContentHuggingPriority(.required, for: .horizontal)
+        let header = UI.header("AI zhrnutie", symbol: "sparkles", accessories: [help, actions])
 
         langPopup.addItems(withTitles: SummaryViewController.langs.map { $0.0 })
         langPopup.controlSize = .small
@@ -195,10 +200,13 @@ final class SummaryViewController: NSViewController, NSTextViewDelegate {
         guard AITranscriber.groqKey != nil else {
             let a = NSAlert()
             a.messageText = "Chýba Groq API kľúč"
-            a.informativeText = "AI zhrnutie používa bezplatný Groq API kľúč (rovnaký ako AI prepis). Vytvoríte ho na console.groq.com a vložíte do Nastavení."
+            a.informativeText = "AI zhrnutie používa bezplatný Groq API kľúč (rovnaký ako AI prepis). Vytvoríte ho za 2 minúty – pozrite si podrobný návod krok za krokom."
             a.addButton(withTitle: "Otvoriť Nastavenia")
+            a.addButton(withTitle: "Zobraziť návod")
             a.addButton(withTitle: "Zrušiť")
-            if a.runModal() == .alertFirstButtonReturn { onOpenSettings?() }
+            let r = a.runModal()
+            if r == .alertFirstButtonReturn { onOpenSettings?() }
+            if r == .alertSecondButtonReturn { AppDelegate.shared.showGroqHelp(nil) }
             return
         }
         guard let src = cueSource?(), !src.0.isEmpty else {
