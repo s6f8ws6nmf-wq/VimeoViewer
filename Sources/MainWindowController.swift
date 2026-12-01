@@ -197,6 +197,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         controls.onQuality = { [weak self] q in self?.player.setQuality(q) }
         controls.onPiP = { [weak self] in self?.player.pictureInPicture() }
         controls.onFullscreen = { [weak self] in self?.player.enterFullscreen() }
+        controls.onAddComment = { [weak self] in self?.addTimedComment() }
         player.onPlayState = { [weak self] p, v, r, m in
             self?.controls.update(paused: p, volume: v, rate: r, muted: m)
             self?.timeline.setPlaying(!p, rate: r)
@@ -769,6 +770,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         controls.update(time: time, duration: duration)
         transcript.update(time: time)
         aiTranscript.update(time: time)
+        comments.update(time: time)
         share.update(time: time)
     }
 

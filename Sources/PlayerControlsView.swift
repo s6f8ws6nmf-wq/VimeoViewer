@@ -12,7 +12,8 @@ final class PlayerControlsView: NSView {
     var onFullscreen: (() -> Void)?
 
     private let playButton = NSButton()
-    private let timeLabel = NSTextField(labelWithString: "0:00 / 0:00")
+    var onAddComment: (() -> Void)?
+    private let timeLabel = NSButton(title: "0:00 / 0:00", target: nil, action: nil)
     private let volumeButton = NSButton()
     private let volumeSlider = NSSlider(value: 1, minValue: 0, maxValue: 1, target: nil, action: nil)
     private let ratePopup = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -46,8 +47,14 @@ final class PlayerControlsView: NSView {
         let back = icon("gobackward.10", "Dozadu o 10 s", #selector(back10))
         let fwd = icon("goforward.10", "Dopredu o 10 s", #selector(fwd10))
 
-        timeLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        timeLabel.textColor = .secondaryLabelColor
+        timeLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+        timeLabel.isBordered = false
+        timeLabel.image = NSImage(systemSymbolName: "plus.bubble", accessibilityDescription: "Pridať komentár")
+        timeLabel.imagePosition = .imageLeading
+        timeLabel.contentTintColor = UI.brandLight
+        timeLabel.target = self
+        timeLabel.action = #selector(addComment)
+        timeLabel.toolTip = "Kliknite – video sa zastaví a pridáte komentár presne k tomuto času (⌘K)"
         timeLabel.setContentHuggingPriority(.required, for: .horizontal)
 
         timeline.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
@@ -124,10 +131,13 @@ final class PlayerControlsView: NSView {
         return s.replacingOccurrences(of: ".", with: ",") + "×"
     }
 
+    @objc private func addComment() { onAddComment?() }
+
     // MARK: Aktualizácia z prehrávača
 
     func update(time: Double, duration: Double) {
-        timeLabel.stringValue = "\(VimeoLinks.formatTime(time)) / \(VimeoLinks.formatTime(duration))"
+        let t = "\(VimeoLinks.formatTime(time)) / \(VimeoLinks.formatTime(duration))"
+        if timeLabel.title != t { timeLabel.title = t }
     }
 
     func update(paused: Bool, volume: Double, rate: Double, muted m: Bool) {

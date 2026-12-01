@@ -115,7 +115,7 @@ progress::-webkit-progress-value { background: var(--grad); border-radius: 6px; 
 #controls select { padding: 4px 8px; font-size: 12px; }
 #cPlay { width: 36px; height: 36px; justify-content: center; border-radius: 50%; background: var(--grad); color: #fff; box-shadow: 0 6px 16px rgba(26,183,234,.35); }
 #cPlay:hover { filter: brightness(1.1); background: var(--grad); }
-#cTime { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); white-space: nowrap; margin: 0 6px; }
+#cTime { font-variant-numeric: tabular-nums; font-size: 12px; white-space: nowrap; }
 #cVol { width: 86px; }
 #timeline { flex: 1; position: relative; height: 32px; cursor: pointer; min-width: 120px; }
 #tlTrack { position: absolute; left: 0; right: 0; top: 14px; height: 4px; background: rgba(255,255,255,.12); border-radius: 4px; overflow: hidden; transition: height .12s, top .12s; }
@@ -123,9 +123,9 @@ progress::-webkit-progress-value { background: var(--grad); border-radius: 6px; 
 #tlPlayed { height: 100%; width: 0; background: var(--grad); box-shadow: 0 0 12px rgba(26,183,234,.6); }
 #tlHead { position: absolute; top: 10px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #fff; left: 0;
   box-shadow: 0 0 0 3px rgba(26,183,234,.35), 0 2px 6px rgba(0,0,0,.5); }
-.marker { position: absolute; top: 11px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--teal); border: 2px solid #1a1b20; transition: transform .12s; }
-.marker:hover { transform: scale(1.5); }
-.marker.collab { background: #17d5ff; box-shadow: 0 0 8px rgba(23,213,255,.8); }
+.marker { position: absolute; top: 10px; width: 3px; height: 12px; margin-left: -1.5px; border-radius: 2px; background: var(--teal); transition: transform .12s; }
+.marker:hover { transform: scaleY(1.5) scaleX(1.6); }
+.marker.collab { background: #17d5ff; }
 #shareLink { width: 280px; font-size: 12px; }
 #shareFeedback { color: var(--ok); font-size: 11px; }
 
@@ -221,7 +221,7 @@ mark { background: rgba(23,213,255,.45); color: #fff; border-radius: 3px; paddin
   #libTop { flex-wrap: wrap; } #libSearch { width: 100%; }
   #grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); padding: 14px; gap: 18px 14px; }
 }
-@media (max-width: 520px) { .seg button { padding: 5px 9px; } #btnReview { display: none; } #cTime { display: none; } }
+@media (max-width: 520px) { .seg button { padding: 5px 9px; } #btnReview { display: none; } #cTimeBtn { display: none; } }
 @media (max-height: 560px) { #videoCol { min-height: 0; } }
 
 .qhelp { width: 20px; height: 20px; padding: 0; border-radius: 50%; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center;
@@ -230,3 +230,14 @@ mark { background: rgba(23,213,255,.45); color: #fff; border-radius: 3px; paddin
 #modalBox a.ext { color: var(--o1); cursor: pointer; text-decoration: underline; }
 #modalBox h3.flash { animation: flash 1.6s ease-out; border-radius: 6px; }
 @keyframes flash { 0% { background: rgba(26,183,234,.45); } 100% { background: transparent; } }
+
+.tcbtn { display: flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 9px; font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums;
+  background: var(--grad); color: #fff; border: 0; box-shadow: 0 4px 12px rgba(26,183,234,.3); cursor: pointer; white-space: nowrap; }
+.tcbtn:hover { filter: brightness(1.12); }
+.tcbtn span[data-i] svg { width: 14px; height: 14px; }
+
+.timebtn { display: flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 8px; border: 0; background: transparent; box-shadow: none; color: var(--text);
+  font-variant-numeric: tabular-nums; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.timebtn span[data-i] { color: var(--o1); display: flex; }
+.timebtn span[data-i] svg { width: 14px; height: 14px; }
+.timebtn:hover { background: var(--glass2); }

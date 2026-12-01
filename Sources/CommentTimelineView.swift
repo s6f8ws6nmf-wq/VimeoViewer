@@ -85,8 +85,6 @@ final class CommentTimelineView: NSView, NSViewToolTipOwner {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.windowBackgroundColor.setFill()
-        bounds.fill()
         let track = trackRect
         NSColor.quaternaryLabelColor.setFill()
         NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()
@@ -96,16 +94,15 @@ final class CommentTimelineView: NSView, NSViewToolTipOwner {
             UI.brand.setFill()
             NSBezierPath(roundedRect: played, xRadius: 2, yRadius: 2).fill()
         }
-        let orange = UI.brandLight
-        for m in markers where duration > 0 {
-            let cx = x(for: m.time)
-            let r: CGFloat = 4.5
-            let dot = NSBezierPath(ovalIn: NSRect(x: cx - r, y: bounds.midY - r, width: r * 2, height: r * 2))
-            (m.collaborator ? orange : NSColor(red: 0.37, green: 0.9, blue: 0.78, alpha: 1)).setFill()
-            dot.fill()
-            NSColor.windowBackgroundColor.setStroke()
-            dot.lineWidth = 1.5
-            dot.stroke()
+        // Značky komentárov: tenké zvislé čiarky – aj husto vedľa seba vyzerajú čisto.
+        if duration > 0 {
+            let h: CGFloat = 12
+            for m in markers {
+                let cx = (x(for: m.time)).rounded()
+                let r = NSRect(x: cx - 1.25, y: bounds.midY - h / 2, width: 2.5, height: h)
+                (m.collaborator ? UI.brandLight : NSColor(red: 0.37, green: 0.9, blue: 0.78, alpha: 1)).setFill()
+                NSBezierPath(roundedRect: r, xRadius: 1.25, yRadius: 1.25).fill()
+            }
         }
         if duration > 0 {
             let px = x(for: currentTime)

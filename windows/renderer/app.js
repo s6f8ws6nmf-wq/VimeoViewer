@@ -350,7 +350,7 @@ const Player = {
     this.time = start || 0; this.duration = 0;
     if (typeof Vimeo === 'undefined') { log('Prehrávač', 'player.js sa nenačítal'); return; }
     const p = this.p = new Vimeo.Player(f);
-    p.on('timeupdate', d => { this.time = d.seconds; this.duration = d.duration; Controls.time(d.seconds, d.duration); Transcript.update(d.seconds); AITranscript.update(d.seconds); Share.updateTime(d.seconds); });
+    p.on('timeupdate', d => { this.time = d.seconds; this.duration = d.duration; Controls.time(d.seconds, d.duration); Transcript.update(d.seconds); AITranscript.update(d.seconds); Share.updateTime(d.seconds); { const n = fmt(d.seconds); if ($('cNowT').textContent !== n) $('cNowT').textContent = n; } });
     const st = () => Promise.all([p.getPaused(), p.getVolume(), p.getPlaybackRate().catch(() => 1), p.getMuted().catch(() => false)])
       .then(([paused, vol, rate, muted]) => Controls.state(paused, vol, rate, muted)).catch(() => {});
     const opts = () => Promise.all([p.getTextTracks().catch(() => []), p.getQualities().catch(() => [])]).then(([t, q]) => Controls.options(t, q));
@@ -1070,6 +1070,8 @@ $('cInput').addEventListener('focus', () => Comments.focused());
 $('cInput').addEventListener('blur', () => Comments.blurred());
 $('cInput').addEventListener('keydown', e => { if (e.key === 'Enter') Comments.send(); });
 $('cSend').onclick = () => Comments.send();
+$('cTimeBtn').onclick = () => { Comments.time = null; Comments.begin(); };
+$('cNow').onclick = () => { Comments.time = null; Comments.begin(); };
 $('cancelReply').onclick = () => { Comments.replyTo = null; Comments.updateInput(); };
 $('cRefresh').onclick = () => Comments.ref && Comments.load(Comments.ref);
 
@@ -1218,7 +1220,7 @@ const Help = {
       ], 'groq') +
       sec('AI zhrnutie', ['Nad prepisom je prepínač: Automatický (titulky z Vimea) | AI prepis (Groq Whisper) | AI zhrnutie.', 'Karta „AI zhrnutie“ → „Zhrnúť video“: AI (Groq Llama) napíše zhrnutie, kľúčové momenty s časmi, kapitoly a postavy/témy. Použije AI prepis, ak existuje, inak automatický prepis. Časy sú klikateľné.', 'Hotové zhrnutie sa uloží; menu ⋯: kopírovať, uložiť .txt, zmazať. Potrebný je ten istý bezplatný Groq kľúč ako pre AI prepis.']) +
       sec('AI prepis (Groq)', ['Karta „AI prepis“: zvoľte jazyk reči (alebo automaticky) a kliknite „Vytvoriť AI prepis“. Zvuk videa prepíše umelá inteligencia Groq (Whisper) aj s presnými časmi.', 'Hotový prepis sa uloží – pri ďalšom otvorení videa sa zobrazí hneď. Funguje klik na vetu, hľadanie, preklad, export a nahratie ako titulky na Vimeo (menu ⋯).', 'Potrebný je bezplatný Groq kľúč – postup je vyššie v časti „Ako sa pripojiť ku Groq“ – a prístup k súboru videa.']) +
-      sec('Komentáre', ['Kliknite do poľa komentára – video sa zastaví a zaznamená sa čas (štítok ⏱). Napíšte text a stlačte Pridať alebo Enter. Rovnako Ctrl+K.', 'Pod komentárom: Odpovedať, Upraviť, Zmazať (vlastné komentáre alebo všetky, ak ste vlastník videa).']) +
+      sec('Komentáre', ['Časový kód v hlavičke panelu Komentáre ukazuje aktuálny čas videa – kliknutím naň sa video zastaví a pridáte komentár presne k tomuto miestu.', 'Kliknite do poľa komentára – video sa zastaví a zaznamená sa čas (štítok ⏱). Napíšte text a stlačte Pridať alebo Enter. Rovnako Ctrl+K.', 'Pod komentárom: Odpovedať, Upraviť, Zmazať (vlastné komentáre alebo všetky, ak ste vlastník videa).']) +
       sec('Zdieľanie a menu Video', ['Review link: odkaz, cez ktorý môžu ostatní pozerať a komentovať (kopírovať, e-mail, otvoriť).', 'Menu „Video ▾“: Nahradiť video novým súborom (nová verzia – odkaz aj komentáre ostanú), Stiahnuť, Nahrať titulky, Otvoriť na vimeo.com.', 'Lišta: kopírovať odkaz (aj od aktuálneho času), embed kód, QR kód, sociálne siete.']) +
       sec('Odkazy z iných aplikácií', ['Menu ☰ → Nastavenia → „Nastaviť ako predvolený prehliadač“. Vimeo odkazy sa potom otvoria tu, ostatné vo vašom prehliadači.']) +
       sec('Aktualizácie a problémy', ['Aktualizácie sú automatické: nová verzia sa stiahne na pozadí a dole sa zobrazí „Reštartovať teraz“. Ak nekliknete, nainštaluje sa sama pri zatvorení aplikácie.', '☰ → Diagnostika: zopakujte problém, skopírujte text a pošlite ho.']) +

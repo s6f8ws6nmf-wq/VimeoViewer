@@ -66,6 +66,7 @@ final class HelpWindowController: NSWindowController, NSTextViewDelegate {
             "Potrebný je bezplatný Groq kľúč – ten istý ako pre AI prepis. Postup: časť „AI prepis – ako sa pripojiť ku Groq“ vyššie.",
         ]),
         ("Komentáre", "bubble.left.and.bubble.right", [
+            "Časový kód v hlavičke panelu Komentáre ukazuje aktuálny čas videa – kliknutím naň sa video zastaví a pridáte komentár presne k tomuto miestu.",
             "Panel Komentáre zobrazuje komentáre kolaborátorov (s časom a značkou ✓ vyriešené) a verejné komentáre.",
             "Nový komentár: kliknite do poľa „Kliknite sem…“ – video sa zastaví a zaznamená sa presný čas (vidno ho na štítku ⏱). Napíšte text a stlačte Pridať. Rovnako funguje ⌘K.",
             "Pod komentárom: Odpovedať, Upraviť, Zmazať (vlastné komentáre, alebo všetky, ak ste vlastník videa).",

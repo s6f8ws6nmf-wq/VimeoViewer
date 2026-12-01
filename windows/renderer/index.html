@@ -47,7 +47,7 @@
       <button class="icon" id="cPlay" title="Prehrať / Pozastaviť (Ctrl+Enter)" data-i="play"></button>
       <button class="icon" id="cBack" title="Dozadu o 10 s" data-i="back10"></button>
       <button class="icon" id="cFwd" title="Dopredu o 10 s" data-i="fwd10"></button>
-      <span id="cTime">0:00 / 0:00</span>
+      <button id="cTimeBtn" class="timebtn" title="Kliknite – video sa zastaví a pridáte komentár presne k tomuto času (Ctrl+K)"><span data-i="chat"></span><span id="cTime">0:00 / 0:00</span></button>
       <div id="timeline"><div id="tlTrack"><div id="tlPlayed"></div></div><div id="tlMarkers"></div><div id="tlHead"></div></div>
       <button class="icon" id="cMute" title="Stlmiť" data-i="volume"></button>
       <input id="cVol" type="range" min="0" max="1" step="0.05" value="1">
@@ -102,7 +102,7 @@
     </div>
     <div class="splitter"></div>
     <div id="commentsPanel" class="panel">
-      <div class="phead"><span data-i="chat"></span><b id="cTitle">Komentáre</b><div class="spacer"></div><button class="icon" id="cRefresh" title="Obnoviť" data-i="reload"></button></div>
+      <div class="phead"><span data-i="chat"></span><b id="cTitle">Komentáre</b><div class="spacer"></div><button id="cNow" class="tcbtn" title="Aktuálny čas videa – kliknutím zastavíte video a pridáte komentár k tomuto miestu"><span data-i="chat"></span><span id="cNowT">0:00</span><b>+</b></button><button class="icon" id="cRefresh" title="Obnoviť" data-i="reload"></button></div>
       <div id="cList" class="scroll"></div>
       <div id="replyRow" class="row small hidden"><span id="replyLabel"></span><div class="spacer"></div><button id="cancelReply">Zrušiť odpoveď</button></div>
       <div class="row"><span id="timeChip" class="chip hidden"></span><input id="cInput" placeholder="Kliknite sem – zaznamená sa aktuálny čas videa"><button id="cSend" class="primary">Pridať</button></div>

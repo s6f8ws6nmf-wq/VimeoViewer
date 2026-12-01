@@ -70,7 +70,17 @@ final class CommentsViewController: NSViewController, NSTextViewDelegate, NSText
 
         let refresh = UI.iconButton(symbol: "arrow.clockwise", tooltip: "Obnoviť komentáre", target: self, action: #selector(reload))
         let web = UI.iconButton(symbol: "safari", tooltip: "Zobraziť komentáre na vimeo.com", target: self, action: #selector(openOnWeb))
-        let header = UI.header("Komentáre", symbol: "bubble.left.and.bubble.right", accessories: [web, refresh],
+        timeButton = NSButton(title: "0:00", image: NSImage(systemSymbolName: "plus.bubble", accessibilityDescription: nil) ?? NSImage(),
+                              target: self, action: #selector(timeClicked))
+        timeButton.imagePosition = .imageLeading
+        timeButton.bezelStyle = .rounded
+        timeButton.bezelColor = UI.brand
+        timeButton.controlSize = .small
+        timeButton.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+        timeButton.toolTip = "Aktuálny čas videa – kliknutím zastavíte video a pridáte komentár k tomuto miestu"
+        timeButton.setContentHuggingPriority(.required, for: .horizontal)
+        timeButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let header = UI.header("Komentáre", symbol: "bubble.left.and.bubble.right", accessories: [timeButton, web, refresh],
                                titleLabel: titleLabel)
 
         let (sv, tv) = UI.scrollingTextView()
@@ -308,6 +318,23 @@ final class CommentsViewController: NSViewController, NSTextViewDelegate, NSText
     }
 
     // MARK: Pridanie komentára k presnému času
+
+    private var timeButton: NSButton!
+    private var shownSecond = -1
+
+    /// Živý časový kód videa v hlavičke panelu.
+    func update(time: Double) {
+        guard timeButton != nil else { return }
+        let sec = Int(max(0, time))
+        guard sec != shownSecond else { return }
+        shownSecond = sec
+        timeButton.title = VimeoLinks.formatTime(Double(sec))
+    }
+
+    @objc private func timeClicked() {
+        commentTime = nil
+        beginComment()
+    }
 
     /// Zastaví video, zapamätá si čas a presunie kurzor do poľa na komentár.
     func beginComment() {
