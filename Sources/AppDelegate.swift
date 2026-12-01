@@ -52,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     // MARK: Životný cyklus
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        refreshIconCache()
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { Updater.shared.checkInBackground() }
         // Ak bola aplikácia spustená kvôli odkazu, okno otvorí až router.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
@@ -202,6 +203,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard let w = mainWindow, let r = w.player.currentRef else { NSSound.beep(); return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(r.pageURL(at: w.player.currentTime).absoluteString, forType: .string)
+    }
+
+    /// macOS si pamätá starú ikonu (Dock, Finder, Launchpad). Po každej novej verzii ju raz obnoví.
+    private func refreshIconCache() {
+        if let u = Bundle.main.url(forResource: "AppIconV2", withExtension: "icns"), let img = NSImage(contentsOf: u) {
+            NSApp.applicationIconImage = img
+        }
+        let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        let key = "iconCacheRefreshedFor"
+        guard UserDefaults.standard.string(forKey: key) != ver else { return }
+        UserDefaults.standard.set(ver, forKey: key)
+        let path = Bundle.main.bundlePath
+        DispatchQueue.global(qos: .utility).async {
+            func run(_ tool: String, _ args: [String]) {
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: tool)
+                p.arguments = args
+                p.standardOutput = FileHandle.nullDevice
+                p.standardError = FileHandle.nullDevice
+                try? p.run()
+                p.waitUntilExit()
+            }
+            run("/usr/bin/touch", [path, path + "/Contents/Info.plist"])
+            run("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister", ["-f", path])
+            DispatchQueue.main.async {
+                NSWorkspace.shared.noteFileSystemChanged(path)
+                NSWorkspace.shared.noteFileSystemChanged((path as NSString).deletingLastPathComponent)
+            }
+            // Dock si ikony drží v pamäti – krátky reštart Docku ich načíta nanovo.
+            Thread.sleep(forTimeInterval: 1.5)
+            run("/usr/bin/killall", ["Dock"])
+        }
     }
 
     @objc func setHomePage(_ sender: Any?) { mainWindow?.setCurrentPageAsHome() }

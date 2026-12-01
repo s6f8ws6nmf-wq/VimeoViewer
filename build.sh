@@ -60,7 +60,7 @@ if { [ -f Tools/icon_1024.png ] && cp Tools/icon_1024.png "$BUILD/icon_1024.png"
     d=$((s * 2))
     sips -z $d $d "$BUILD/icon_1024.png" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
   done
-  iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns" || echo "  (ikonu sa nepodarilo vytvoriť)"
+  iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIconV2.icns" || echo "  (ikonu sa nepodarilo vytvoriť)"
 else
   echo "  (ikonu sa nepodarilo vytvoriť – aplikácia použije predvolenú)"
 fi
