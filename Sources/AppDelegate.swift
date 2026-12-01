@@ -35,6 +35,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    @objc func showAbout(_ sender: Any?) {
+        let credits = NSMutableAttributedString(string: "Prehliadač Vimeo videí pre tím NUNEZ NFE.\nKontakt na vývojára: ", attributes: [
+            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])
+        credits.append(NSAttributedString(string: Diagnostics.developerEmail, attributes: [
+            .font: NSFont.systemFont(ofSize: 11), .link: "mailto:\(Diagnostics.developerEmail)"]))
+        let p = NSMutableParagraphStyle()
+        p.alignment = .center
+        credits.addAttribute(.paragraphStyle, value: p, range: NSRange(location: 0, length: credits.length))
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @objc func emailDeveloper(_ sender: Any?) { Diagnostics.sendToDeveloper(includeLog: false) }
+    @objc func sendDiagnostics(_ sender: Any?) { Diagnostics.sendToDeveloper(includeLog: true) }
+
     /// Návod otvorený priamo na časti o Groq API kľúči (tlačidlo ? v AI paneli).
     @objc func showGroqHelp(_ sender: Any?) {
         showHelp(sender)

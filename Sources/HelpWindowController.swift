@@ -94,7 +94,8 @@ final class HelpWindowController: NSWindowController, NSTextViewDelegate {
             "Ak macOS pri prvej inštalácii hlási „poškodenú“ aplikáciu, spustite v Termináli: xattr -cr \"/Applications/Vimeo Viewer.app\"",
         ]),
         ("Keď niečo nefunguje", "stethoscope", [
-            "Pomoc → Diagnostika: zopakujte problém, kliknite „Kopírovať všetko“ a text pošlite. Heslá sa nezaznamenávajú.",
+            "Pomoc → Diagnostika: zopakujte problém a kliknite „Poslať vývojárovi“ – otvorí sa e-mail s priloženým diagnostickým záznamom. Dopíšte, čo nefungovalo, a odošlite. Heslá sa nezaznamenávajú.",
+            "Kontakt na vývojára: dusan.domansky@icloud.com (alebo Pomoc → Napísať vývojárovi).",
         ]),
     ]
 
@@ -133,11 +134,14 @@ final class HelpWindowController: NSWindowController, NSTextViewDelegate {
     func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
         let u = (link as? URL) ?? (link as? String).flatMap { URL(string: $0) }
         guard let url = u else { return false }
+        if url.scheme == "mailto" { NSWorkspace.shared.open(url); return true }
         BrowserForwarder.shared.open([url])
         return true
     }
 
     private static let urlRegex = try! NSRegularExpression(pattern: "https?://[^\\s\"“”]+[^\\s\"“”.,)]")
+
+    private static let emailRegex = try! NSRegularExpression(pattern: "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
 
     private static func content() -> (NSAttributedString, [String: NSRange]) {
         var ranges: [String: NSRange] = [:]
@@ -175,6 +179,9 @@ final class HelpWindowController: NSWindowController, NSTextViewDelegate {
                 let ns = a.string as NSString
                 for m in urlRegex.matches(in: a.string, range: NSRange(location: 0, length: ns.length)) {
                     a.addAttribute(.link, value: ns.substring(with: m.range), range: m.range)
+                }
+                for m in emailRegex.matches(in: a.string, range: NSRange(location: 0, length: ns.length)) {
+                    a.addAttribute(.link, value: "mailto:" + ns.substring(with: m.range), range: m.range)
                 }
                 out.append(a)
             }

@@ -88,10 +88,13 @@ final class DiagnosticsWindowController: NSWindowController {
         win.title = "Diagnostika"
         super.init(window: win)
 
-        let info = UI.wrappingLabel("Ak niečo nefunguje (prihlásenie, komentáre, prepis), zopakujte to a potom kliknite „Kopírovať všetko“ a text pošlite. Heslá sa nezaznamenávajú.", size: 12)
+        let info = UI.wrappingLabel("Ak niečo nefunguje (prihlásenie, komentáre, prepis), zopakujte to a kliknite „Poslať vývojárovi“ – otvorí sa e-mail s priloženým diagnostickým záznamom. Dopíšte, čo nefungovalo, a odošlite. Heslá sa nezaznamenávajú.", size: 12)
         let copy = UI.button("Kopírovať všetko", symbol: "doc.on.doc", target: self, action: #selector(copyAll))
         let clear = UI.button("Vymazať", symbol: "trash", target: self, action: #selector(clearAll))
-        let row = NSStackView(views: [copy, clear, NSView()])
+        let send = UI.button("Poslať vývojárovi", symbol: "paperplane.fill", target: self, action: #selector(sendToDeveloper))
+        send.bezelColor = UI.brand
+        send.keyEquivalent = "\r"
+        let row = NSStackView(views: [send, copy, clear, NSView()])
         row.orientation = .horizontal
         let (sv, tv) = UI.scrollingTextView()
         textView = tv
@@ -120,4 +123,44 @@ final class DiagnosticsWindowController: NSWindowController {
     }
 
     @objc private func clearAll() { Diagnostics.shared.clear() }
+
+    @objc private func sendToDeveloper() { Diagnostics.sendToDeveloper(includeLog: true) }
+}
+
+extension Diagnostics {
+    static let developerEmail = "dusan.domansky@icloud.com"
+
+    /// Otvorí nový e-mail vývojárovi; s diagnostikou ako prílohou (.txt) aj v texte.
+    static func sendToDeveloper(includeLog: Bool) {
+        let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let subject = includeLog ? "Vimeo Viewer \(ver) – diagnostika" : "Vimeo Viewer \(ver)"
+        let report = shared.report
+        var body = "Dobrý deň,\n\n(popíšte, čo nefungovalo)\n\n"
+        var items: [Any] = []
+        if includeLog {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("VimeoViewer-diagnostika.txt")
+            try? report.write(to: file, atomically: true, encoding: .utf8)
+            body += "Diagnostický záznam je v prílohe.\n\n------\n" + String(report.suffix(20000))
+            items = [body, file]
+        } else {
+            items = [body]
+        }
+        if let svc = NSSharingService(named: .composeEmail), svc.canPerform(withItems: items) {
+            svc.recipients = [developerEmail]
+            svc.subject = subject
+            svc.perform(withItems: items)
+            return
+        }
+        // Záloha: mailto (bez prílohy) – celý záznam je navyše v schránke.
+        if includeLog {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(report, forType: .string)
+        }
+        var c = URLComponents()
+        c.scheme = "mailto"
+        c.path = developerEmail
+        let shortBody = includeLog ? "Dobrý deň,\n\n(popíšte, čo nefungovalo)\n\nDiagnostika je skopírovaná v schránke – vložte ju sem (⌘V).\n\n" + String(report.suffix(1500)) : body
+        c.queryItems = [URLQueryItem(name: "subject", value: subject), URLQueryItem(name: "body", value: shortBody)]
+        if let u = c.url { NSWorkspace.shared.open(u) }
+    }
 }

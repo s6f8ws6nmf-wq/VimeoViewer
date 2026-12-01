@@ -453,7 +453,7 @@ ipcMain.handle('logout', async () => {
 ipcMain.handle('player-tracks', (e, ref) => playerTracks(ref));
 ipcMain.handle('fetch-text', (e, url) => fetchText(url));
 ipcMain.handle('last-track-url', () => lastTrackURL);
-ipcMain.handle('open-external', (e, url) => { openInBrowser(url); return true; });
+ipcMain.handle('open-external', (e, url) => { if (/^mailto:/i.test(url)) shell.openExternal(url); else openInBrowser(url); return true; });
 ipcMain.handle('open-browse', (e, url) => { openBrowse(url); return true; });
 ipcMain.handle('route', (e, url) => { route(url); return true; });
 ipcMain.handle('copy', (e, text) => { clipboard.writeText(text); return true; });
@@ -495,6 +495,21 @@ ipcMain.handle('settings-get', () => settings);
 ipcMain.handle('settings-set', (e, patch) => { Object.assign(settings, patch); saveSettings(); return settings; });
 ipcMain.handle('diag', () => diag.join('\n'));
 ipcMain.handle('diag-log', (e, src, msg) => { log(src, msg); return true; });
+// ---------- Kontakt na vývojára ----------
+const DEV_EMAIL = 'dusan.domansky@icloud.com';
+ipcMain.handle('email-developer', async (e, withLog) => {
+  const subject = `Vimeo Viewer ${app.getVersion()}` + (withLog ? ' – diagnostika' : '');
+  let body = 'Dobrý deň,\n\n(popíšte, čo nefungovalo)\n\n';
+  let file = null;
+  if (withLog) {
+    const report = `Vimeo Viewer ${app.getVersion()} · Windows ${os.release()} · Electron ${process.versions.electron}\n\n` + (diag.join('\n') || '(zatiaľ žiadne záznamy)');
+    clipboard.writeText(report);
+    try { file = path.join(app.getPath('desktop'), 'VimeoViewer-diagnostika.txt'); fs.writeFileSync(file, report, 'utf8'); } catch { file = null; }
+    body += 'Celý diagnostický záznam je skopírovaný v schránke (vložte ho sem Ctrl+V)' + (file ? ' a uložený na ploche ako VimeoViewer-diagnostika.txt (môžete ho priložiť).' : '.') + '\n\n------\n' + report.slice(-1200);
+  }
+  const url = `mailto:${DEV_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  try { await shell.openExternal(url); return { ok: true, file }; } catch (err) { return { ok: false, error: err.message, file }; }
+});
 ipcMain.handle('diag-clear', () => { diag.length = 0; return true; });
 ipcMain.handle('check-updates', () => checkUpdates(true));
 ipcMain.handle('update-restart', () => { if (installUpdate(true)) app.exit(0); return true; });

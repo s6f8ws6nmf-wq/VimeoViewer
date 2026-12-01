@@ -73,10 +73,10 @@ $('btnMenu').onclick = async () => {
     { id: 'login', label: 'Prihlásiť sa do Vimea…' }, { id: 'logout', label: 'Odhlásiť sa' }, '-',
     { id: 'upload', label: 'Nahrať video… (Ctrl+U)' }, { id: 'transfers', label: 'Prenosy (nahrávanie a sťahovanie)' }, '-',
     { id: 'settings', label: 'Nastavenia…' }, { id: 'updates', label: 'Skontrolovať aktualizácie…' }, '-',
-    { id: 'help', label: 'Návod k aplikácii (F1)' }, { id: 'diag', label: 'Diagnostika…' }, { id: 'about', label: 'O aplikácii' }]);
+    { id: 'help', label: 'Návod k aplikácii (F1)' }, { id: 'diag', label: 'Diagnostika…' }, { id: 'senddiag', label: 'Poslať diagnostiku vývojárovi…' }, { id: 'mail', label: 'Napísať vývojárovi…' }, { id: 'about', label: 'O aplikácii' }]);
   ({ login: () => Account.login(), logout: () => Account.logout(), upload: () => { setMode('library'); Library.upload(); },
      transfers: () => Transfers.show(), settings: () => Settings.show(), updates: () => vv.checkUpdates(), help: () => Help.show(),
-     diag: () => Diagnostics.show(), about: async () => { const i = await vv.appInfo(); Modal.alert('Vimeo Viewer', `Verzia ${i.version} · Windows\nNUNEZ NFE`); } }[id] || (() => {}))();
+     diag: () => Diagnostics.show(), senddiag: () => vv.emailDeveloper(true).then(r => toast(r.ok ? '✓ Otvára sa e-mail – záznam je v schránke' + (r.file ? ' aj na ploche' : '') : 'E-mail sa nepodarilo otvoriť')), mail: () => vv.emailDeveloper(false), about: async () => { const i = await vv.appInfo(); About.show(i); } }[id] || (() => {}))();
 };
 document.addEventListener('keydown', e => {
   if (e.key === 'F1') { e.preventDefault(); Help.show(); }
@@ -1223,7 +1223,7 @@ const Help = {
       sec('Komentáre', ['Časový kód v hlavičke panelu Komentáre ukazuje aktuálny čas videa – kliknutím naň sa video zastaví a pridáte komentár presne k tomuto miestu.', 'Kliknite do poľa komentára – video sa zastaví a zaznamená sa čas (štítok ⏱). Napíšte text a stlačte Pridať alebo Enter. Rovnako Ctrl+K.', 'Pod komentárom: Odpovedať, Upraviť, Zmazať (vlastné komentáre alebo všetky, ak ste vlastník videa).']) +
       sec('Zdieľanie a menu Video', ['Review link: odkaz, cez ktorý môžu ostatní pozerať a komentovať (kopírovať, e-mail, otvoriť).', 'Menu „Video ▾“: Nahradiť video novým súborom (nová verzia – odkaz aj komentáre ostanú), Stiahnuť, Nahrať titulky, Otvoriť na vimeo.com.', 'Lišta: kopírovať odkaz (aj od aktuálneho času), embed kód, QR kód, sociálne siete.']) +
       sec('Odkazy z iných aplikácií', ['Menu ☰ → Nastavenia → „Nastaviť ako predvolený prehliadač“. Vimeo odkazy sa potom otvoria tu, ostatné vo vašom prehliadači.']) +
-      sec('Aktualizácie a problémy', ['Aktualizácie sú automatické: nová verzia sa stiahne na pozadí a dole sa zobrazí „Reštartovať teraz“. Ak nekliknete, nainštaluje sa sama pri zatvorení aplikácie.', '☰ → Diagnostika: zopakujte problém, skopírujte text a pošlite ho.']) +
+      sec('Aktualizácie a problémy', ['Aktualizácie sú automatické: nová verzia sa stiahne na pozadí a dole sa zobrazí „Reštartovať teraz“. Ak nekliknete, nainštaluje sa sama pri zatvorení aplikácie.', '☰ → Diagnostika: zopakujte problém a kliknite „Poslať vývojárovi“ – otvorí sa e-mail s diagnostickým záznamom.', 'Kontakt na vývojára: <a class="ext" data-url="mailto:dusan.domansky@icloud.com">dusan.domansky@icloud.com</a>']) +
       `<div class="btns"><button class="primary" id="mOk">Zavrieť</button></div>`);
     $('mOk').onclick = () => Modal.close();
     $('modalBox').querySelectorAll('a.ext').forEach(a => a.onclick = () => vv.openExternal(a.dataset.url));
@@ -1233,12 +1233,24 @@ const Help = {
   },
 };
 
+const About = {
+  show(i) {
+    Modal.open(`<h2>Vimeo Viewer</h2><p>Verzia ${esc(i.version)} · Windows</p><p>Prehliadač Vimeo videí pre tím NUNEZ NFE.</p>
+      <p>Kontakt na vývojára: <a class="ext" id="aboutMail">dusan.domansky@icloud.com</a></p>
+      <div class="btns"><button id="aboutSend">Poslať diagnostiku</button><button class="primary" id="mOk">Zavrieť</button></div>`);
+    $('aboutMail').onclick = () => vv.emailDeveloper(false);
+    $('aboutSend').onclick = () => vv.emailDeveloper(true);
+    $('mOk').onclick = () => Modal.close();
+  },
+};
+
 const Diagnostics = {
   async show() {
     const i = await vv.appInfo();
     const text = `Vimeo Viewer ${i.version} · Windows · Electron ${i.electron}\n\n` + (await vv.diag() || '(zatiaľ žiadne záznamy)');
-    Modal.open(`<h2>Diagnostika</h2><p class="small">Zopakujte problém, potom kliknite „Kopírovať všetko“ a text pošlite. Heslá sa nezaznamenávajú.</p><pre>${esc(text)}</pre>
-      <div class="btns"><button id="dClear">Vymazať</button><button id="dCopy">Kopírovať všetko</button><button class="primary" id="mOk">Zavrieť</button></div>`);
+    Modal.open(`<h2>Diagnostika</h2><p class="small">Zopakujte problém a kliknite „Poslať vývojárovi“ – otvorí sa e-mail s diagnostickým záznamom (celý je aj v schránke a na ploche ako súbor na priloženie). Dopíšte, čo nefungovalo, a odošlite. Heslá sa nezaznamenávajú.</p><pre>${esc(text)}</pre>
+      <div class="btns"><button id="dClear">Vymazať</button><button id="dCopy">Kopírovať všetko</button><button class="primary" id="dSend">Poslať vývojárovi</button><button id="mOk">Zavrieť</button></div>`);
+    $('dSend').onclick = async () => { const r = await vv.emailDeveloper(true); toast(r.ok ? '✓ Otvára sa e-mail – záznam je v schránke' + (r.file ? ' aj na ploche' : '') : 'E-mail sa nepodarilo otvoriť – záznam je v schránke, pošlite ho na dusan.domansky@icloud.com'); };
     $('dCopy').onclick = () => { vv.copy(text); toast('✓ Skopírované'); };
     $('dClear').onclick = async () => { await vv.diagClear(); Diagnostics.show(); };
     $('mOk').onclick = () => Modal.close();

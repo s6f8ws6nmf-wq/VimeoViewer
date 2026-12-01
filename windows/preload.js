@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('vv', {
   diag: () => inv('diag'),
   diagLog: (src, msg) => inv('diag-log', src, msg),
   diagClear: () => inv('diag-clear'),
+  emailDeveloper: withLog => inv('email-developer', withLog),
   checkUpdates: () => inv('check-updates'),
   defaultBrowserStatus: () => inv('default-browser-status'),
   makeDefaultBrowser: () => inv('make-default-browser'),

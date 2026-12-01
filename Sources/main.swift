@@ -34,7 +34,7 @@ let appName = "Vimeo Viewer"
 let mainMenu = NSMenu()
 
 mainMenu.addItem(submenu(appName, [
-    item("O aplikácii \(appName)", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), target: nil),
+    item("O aplikácii \(appName)", #selector(AppDelegate.showAbout(_:))),
     .separator(),
     item("Nastavenia…", #selector(AppDelegate.showPreferences(_:)), ","),
     item("Skontrolovať aktualizácie…", #selector(Updater.checkNow(_:)), target: Updater.shared),
@@ -121,6 +121,8 @@ mainMenu.addItem(submenu("Pomoc", [
     item("Návod k aplikácii Vimeo Viewer", #selector(AppDelegate.showHelp(_:)), "?"),
     .separator(),
     item("Diagnostika…", #selector(AppDelegate.showDiagnostics(_:))),
+    item("Poslať diagnostiku vývojárovi…", #selector(AppDelegate.sendDiagnostics(_:))),
+    item("Napísať vývojárovi (dusan.domansky@icloud.com)…", #selector(AppDelegate.emailDeveloper(_:))),
 ]))
 
 app.mainMenu = mainMenu
