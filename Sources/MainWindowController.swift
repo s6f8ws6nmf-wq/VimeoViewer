@@ -14,7 +14,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         t.isAI = true
         return t
     }()
-    private var aiItem: NSSplitViewItem!
+    private(set) lazy var transcriptHost = TranscriptHostViewController(auto: transcript, ai: aiTranscript)
+    var summary: SummaryViewController { transcriptHost.summary }
     let timeline = CommentTimelineView()
     private var controls: PlayerControlsView!
     private var lastNonVideoMode: Mode = .library
@@ -150,6 +151,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         transcript.onSeek = { [weak self] t in self?.player.seek(to: t) }
         aiTranscript.onSeek = { [weak self] t in self?.player.seek(to: t) }
         aiTranscript.onOpenSettings = { AppDelegate.shared.showPreferences(nil) }
+        summary.onSeek = { [weak self] t in self?.player.seek(to: t) }
+        summary.onOpenSettings = { AppDelegate.shared.showPreferences(nil) }
+        summary.titleProvider = { [weak self] in self?.videoTitle }
         comments.onSeek = { [weak self] t in self?.player.seek(to: t) }
         comments.onOpenURL = { url in AppDelegate.shared.route(url) }
         comments.onOpenSettings = { [weak self] in self?.showLogin(nil) }
@@ -214,7 +218,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         // Pravý bočný panel: Prepis nad Komentármi
         rightSplit.splitView.isVertical = false
         rightSplit.splitView.dividerStyle = .thin
-        transcriptItem = NSSplitViewItem(viewController: transcript)
+        transcriptItem = NSSplitViewItem(viewController: transcriptHost)
         transcriptItem.minimumThickness = 90
         transcriptItem.canCollapse = true
         transcriptItem.holdingPriority = NSLayoutConstraint.Priority(250)
@@ -222,14 +226,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         commentsItem.minimumThickness = 90
         commentsItem.canCollapse = true
         commentsItem.holdingPriority = NSLayoutConstraint.Priority(250)
-        aiItem = NSSplitViewItem(viewController: aiTranscript)
-        aiItem.minimumThickness = 90
-        aiItem.canCollapse = true
-        aiItem.holdingPriority = NSLayoutConstraint.Priority(250)
         rightSplit.addSplitViewItem(transcriptItem)
-        rightSplit.addSplitViewItem(aiItem)
         rightSplit.addSplitViewItem(commentsItem)
-        rightSplit.splitView.autosaveName = "VimeoViewer.Sidebar2"
+        rightSplit.splitView.autosaveName = "VimeoViewer.Sidebar3"
 
         // Hlavné rozdelenie: Video (dominantné) | bočný panel
         videoSplit.splitView.isVertical = true
@@ -362,6 +361,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         setMode(i >= 0 && i < MainWindowController.segmentModes.count ? MainWindowController.segmentModes[i] : .library)
     }
 
+    /// Ak okno presahuje obrazovku, zmenší ho a posunie späť na obrazovku.
+    func fitToScreen() {
+        guard let w = window, let vf = w.screen?.visibleFrame ?? NSScreen.main?.visibleFrame else { return }
+        var f = w.frame
+        f.size.width = min(f.width, vf.width)
+        f.size.height = min(f.height, vf.height)
+        f.origin.x = min(max(f.origin.x, vf.minX), vf.maxX - f.width)
+        f.origin.y = min(max(f.origin.y, vf.minY), vf.maxY - f.height)
+        if f != w.frame { w.setFrame(f, display: true, animate: true) }
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        guard let w = window, let vf = w.screen?.visibleFrame, !w.styleMask.contains(.fullScreen) else { return }
+        if w.frame.width > vf.width + 1 || w.frame.height > vf.height + 1 { DispatchQueue.main.async { [weak self] in self?.fitToScreen() } }
+    }
+
     func setMode(_ m: Mode, loadHome: Bool = true) {
         mode = m
         browseView.isHidden = (m != .browse) || hasLoadError
@@ -385,6 +400,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             DispatchQueue.main.async { [weak self] in self?.setInitialSplitIfNeeded() }
         }
         updateWindowTitle()
+        DispatchQueue.main.async { [weak self] in self?.fitToScreen() }
     }
 
     private func updateWindowTitle() {
@@ -415,6 +431,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         player.load(ref)
         transcript.load(ref)
         aiTranscript.load(ref)
+        summary.load(ref)
         comments.load(ref)
         share.load(ref, info: nil)
         setMode(.video)
@@ -619,6 +636,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             player.load(ref)
             transcript.load(r)
             aiTranscript.load(r)
+            summary.load(r)
             comments.load(r)
         }
     }
@@ -632,7 +650,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         if mode != .video { setMode(.video) }
         if rightItem.isCollapsed { rightItem.animator().isCollapsed = false }
         if transcriptItem.isCollapsed { transcriptItem.animator().isCollapsed = false }
-        transcript.focusSearch()
+        if transcriptHost.tab != .auto && transcriptHost.tab != .ai { transcriptHost.select(.auto) }
+        (transcriptHost.tab == .ai ? aiTranscript : transcript).focusSearch()
     }
 
     @objc private func addressEntered() {
@@ -657,7 +676,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     // MARK: Panely
 
-    enum Panel { case transcript, ai, comments, share }
+    enum Panel { case transcript, ai, summary, comments, share }
+
+    private func tab(for p: Panel) -> TranscriptHostViewController.Tab? {
+        switch p {
+        case .transcript: return .auto
+        case .ai: return .ai
+        case .summary: return .summary
+        default: return nil
+        }
+    }
 
     func togglePanel(_ p: Panel) {
         if mode != .video { setMode(.video) }
@@ -666,9 +694,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             let hide = !share.view.isHidden
             share.view.isHidden = hide
             shareDivider?.isHidden = hide
-        case .transcript, .ai, .comments:
-            let all: [NSSplitViewItem] = [transcriptItem, aiItem, commentsItem]
-            let item = p == .transcript ? transcriptItem! : (p == .ai ? aiItem! : commentsItem!)
+        case .transcript, .ai, .summary, .comments:
+            let all: [NSSplitViewItem] = [transcriptItem, commentsItem]
+            let item = p == .comments ? commentsItem! : transcriptItem!
+            if let t = tab(for: p), transcriptHost.tab != t {
+                // Iná karta panelu Prepis – len ju prepni a zobraz panel.
+                transcriptHost.select(t)
+                if rightItem.isCollapsed { rightItem.animator().isCollapsed = false }
+                if item.isCollapsed { item.animator().isCollapsed = false }
+                return
+            }
             if rightItem.isCollapsed {
                 // Bočný panel je skrytý – zobraz ho len s vybraným panelom.
                 for i in all { i.isCollapsed = i !== item }
@@ -719,8 +754,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     func isPanelVisible(_ p: Panel) -> Bool {
         switch p {
-        case .transcript: return !rightItem.isCollapsed && !transcriptItem.isCollapsed
-        case .ai: return !rightItem.isCollapsed && !aiItem.isCollapsed
+        case .transcript, .ai, .summary:
+            return !rightItem.isCollapsed && !transcriptItem.isCollapsed && transcriptHost.tab == tab(for: p)
         case .comments: return !rightItem.isCollapsed && !commentsItem.isCollapsed
         case .share: return !share.view.isHidden
         }

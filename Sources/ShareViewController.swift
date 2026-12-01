@@ -130,6 +130,8 @@ final class ShareViewController: NSViewController {
         row.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
         row.setCustomSpacing(12, after: timeCheckbox)
         // Pri úzkom okne sa menej dôležité prvky schovajú.
+        row.setClippingResistancePriority(NSLayoutConstraint.Priority(240), for: .horizontal)
+        linkField.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(240), for: .horizontal)
         row.setVisibilityPriority(NSStackView.VisibilityPriority(rawValue: 100), for: feedback)
         row.setVisibilityPriority(NSStackView.VisibilityPriority(rawValue: 150), for: social)
         row.setVisibilityPriority(NSStackView.VisibilityPriority(rawValue: 300), for: timeCheckbox)

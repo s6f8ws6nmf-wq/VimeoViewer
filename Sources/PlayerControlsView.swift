@@ -93,6 +93,9 @@ final class PlayerControlsView: NSView {
         let vp: [(NSView, Float)] = [(qualityPopup, 300), (ccPopup, 340), (ratePopup, 380), (volumeSlider, 420),
                                      (fs, 520), (timeLabel, 560), (back, 620), (fwd, 620), (volumeButton, 700)]
         for (v, p) in vp { row.setVisibilityPriority(NSStackView.VisibilityPriority(rawValue: p), for: v) }
+        // Lišta nesmie brániť zmenšeniu okna – pri nedostatku miesta skryje menej dôležité prvky.
+        row.setClippingResistancePriority(NSLayoutConstraint.Priority(240), for: .horizontal)
+        for p in [ratePopup, ccPopup, qualityPopup] { p.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(240), for: .horizontal) }
         row.alignment = .centerY
         row.spacing = 10
         row.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)

@@ -129,6 +129,7 @@ final class CommentsViewController: NSViewController, NSTextViewDelegate, NSText
         timeChip.setContentHuggingPriority(.required, for: .horizontal)
         timeChip.toolTip = "Čas vo videu, ku ktorému sa komentár pridá"
         inputRow = NSStackView(views: [timeChip, inputField, sendButton])
+        inputField.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(240), for: .horizontal)
         inputRow.orientation = .horizontal
         inputRow.alignment = .centerY
 

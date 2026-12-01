@@ -116,6 +116,9 @@ final class TranscriptViewController: NSViewController, NSTextViewDelegate, NSSe
         aiBar.controlSize = .small
         aiBar.isHidden = true
 
+        for c in [trackPopup, langPopup, aiLangPopup, aiButton!, searchField] as [NSView] {
+            c.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(240), for: .horizontal)
+        }
         let top: [NSView] = isAI ? [header, aiRow, aiBar, langRow] : [header, trackPopup, langRow]
         let stack = UI.vstack(top + [searchField, UI.separator(), scrollView, bottom], spacing: 6)
         root.addSubview(stack)
@@ -405,6 +408,8 @@ final class TranscriptViewController: NSViewController, NSTextViewDelegate, NSSe
 
     private let langPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private var originalCues: [Cue] = []
+    /// Prepis v pôvodnom jazyku (pre AI zhrnutie).
+    var sourceCues: [Cue] { originalCues.isEmpty ? cues : originalCues }
     private var originalLang: String?
     private var translations: [String: [Cue]] = [:]
     private var translateID = UUID()

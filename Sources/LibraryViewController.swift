@@ -236,6 +236,7 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         starButton = UI.iconButton(symbol: "star", tooltip: "Pridať priečinok medzi obľúbené", target: self, action: #selector(toggleCurrentFavorite))
         starButton.isHidden = true
         let top = NSStackView(views: [pathBar, starButton, NSView(), loginButton, uploadButton, searchField, refresh])
+        top.setClippingResistancePriority(NSLayoutConstraint.Priority(240), for: .horizontal)
         top.setVisibilityPriority(NSStackView.VisibilityPriority(rawValue: 400), for: searchField)
         top.setVisibilityPriority(NSStackView.VisibilityPriority(rawValue: 600), for: refresh)
         top.setVisibilityPriority(NSStackView.VisibilityPriority(rawValue: 700), for: uploadButton)
