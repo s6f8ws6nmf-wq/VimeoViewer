@@ -37,9 +37,10 @@ contextBridge.exposeInMainWorld('vv', {
   appInfo: () => inv('app-info'),
   menu: items => inv('menu', items),
   aiTranscribe: (ref, lang) => inv('ai-transcribe', ref, lang),
+  aiSummarize: (cues, title, lang) => inv('ai-summarize', cues, title, lang),
   updateRestart: () => inv('update-restart'),
   on: (channel, cb) => {
-    const ok = ['open-video', 'transfers', 'upload-finished', 'translate-progress', 'ai-progress', 'update-progress', 'update-ready'];
+    const ok = ['open-video', 'transfers', 'upload-finished', 'translate-progress', 'ai-progress', 'summary-progress', 'update-progress', 'update-ready'];
     if (ok.includes(channel)) ipcRenderer.on(channel, (e, ...a) => cb(...a));
   },
 });

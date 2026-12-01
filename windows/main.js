@@ -617,6 +617,98 @@ async function aiTranscribe(ref, language) {
 }
 ipcMain.handle('ai-transcribe', (e, ref, language) => aiTranscribe(ref, language));
 
+// ---------- AI zhrnutie (Groq Llama) ----------
+const SUM_MODELS = ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'llama-3.1-8b-instant'];
+let sumModel = 0;
+function sumSend(text) { if (win && !win.isDestroyed()) win.webContents.send('summary-progress', text); }
+const fmtT = t => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`; };
+
+async function groqChat(key, system, user, maxTokens) {
+  let modelTries = 0;
+  for (let attempt = 0; ; attempt++) {
+    const model = SUM_MODELS[sumModel % SUM_MODELS.length];
+    let r;
+    try {
+      r = await fetch(GROQ_BASE + '/v1/chat/completions', { method: 'POST', signal: AbortSignal.timeout(180000),
+        headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, temperature: 0.3, max_tokens: maxTokens, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) });
+    } catch (e) {
+      if (attempt < 3) { await new Promise(res => setTimeout(res, 4000)); continue; }
+      throw new Error('Groq: bez spojenia (' + e.message + ').');
+    }
+    const body = await r.json().catch(() => ({}));
+    const msg = (body.error && body.error.message) || 'HTTP ' + r.status;
+    if (r.status === 429 || r.status === 413 || r.status >= 500) {
+      if (attempt < 8) {
+        const wait = Math.min(60, Math.max(2, Number(r.headers.get('retry-after')) || (r.status === 429 ? 20 : 8)));
+        sumSend(`Groq: bezplatný limit – čakám ${Math.round(wait)} s a pokračujem…`);
+        await new Promise(res => setTimeout(res, wait * 1000)); continue;
+      }
+      throw new Error('Groq: vyčerpaný bezplatný limit. Skúste o chvíľu.');
+    }
+    if ((r.status === 404 || (r.status === 400 && /model/i.test(msg))) && modelTries < SUM_MODELS.length - 1) { sumModel++; modelTries++; continue; }
+    const text = body.choices && body.choices[0] && body.choices[0].message && body.choices[0].message.content;
+    if (!r.ok || typeof text !== 'string') {
+      log('AI zhrnutie', 'Groq → ' + r.status + ' ' + msg);
+      throw new Error(r.status === 401 ? 'Neplatný Groq API kľúč – skontrolujte ho v Nastaveniach.' : 'Groq: ' + msg);
+    }
+    return text;
+  }
+}
+
+async function aiSummarize(cues, title, language) {
+  const key = (settings.groqKey || '').trim();
+  if (!key) return { ok: false, error: 'Chýba Groq API kľúč. Zadajte ho v ☰ → Nastavenia – je zadarmo na console.groq.com.' };
+  try {
+    const chunks = []; let cur = '';
+    for (const c of cues || []) {
+      const l = `[${fmtT(c.start)}] ${c.text}`;
+      if (cur.length + l.length > 11000 && cur) { chunks.push(cur); cur = ''; }
+      cur += l + '\n';
+    }
+    if (cur) chunks.push(cur);
+    if (!chunks.length) throw new Error('Prepis je prázdny.');
+    const system = 'Si skúsený televízny dramaturg a strihač. Analyzuješ prepis videa s časmi vo formáte [m:ss] alebo [h:mm:ss]. Píšeš vecne, stručne a presne. Nikdy si nevymýšľaj obsah ani časy, ktoré v prepise nie sú.';
+    let material = chunks[0];
+    if (chunks.length > 1) {
+      const notes = [];
+      for (let i = 0; i < chunks.length; i++) {
+        sumSend(`AI číta prepis (časť ${i + 1} z ${chunks.length})…`);
+        notes.push(await groqChat(key, system, `Toto je časť ${i + 1} z ${chunks.length} prepisu videa. Vypíš 6 až 12 najdôležitejších momentov tejto časti, každý na nový riadok vo formáte „- [čas] opis“ (jazyk: ${language}). Časy preber presne z prepisu.\n\nPREPIS:\n${chunks[i]}`, 900));
+      }
+      material = notes.join('\n');
+    }
+    sumSend('AI píše zhrnutie…');
+    const prompt = `Video: „${title}“
+Napíš analýzu videa v jazyku: ${language}.
+Použi presne tento formát (nadpisy veľkými písmenami, bez hviezdičiek a bez markdownu):
+
+ZHRNUTIE
+3 až 6 viet o čom je video, kto v ňom vystupuje a ako sa dej vyvíja.
+
+KĽÚČOVÉ MOMENTY
+- [čas] stručný opis dôležitého momentu (8 až 15 bodov, chronologicky)
+
+KAPITOLY
+- [čas] názov kapitoly (4 až 10 kapitol, chronologicky)
+
+POSTAVY A TÉMY
+- meno alebo téma – krátky opis
+
+Časy preber presne z podkladu.
+
+PODKLAD:
+${material}`;
+    const text = await groqChat(key, system, prompt, 2000);
+    return { ok: true, text: text.replace(/\*\*/g, '').replace(/##/g, '').trim() };
+  } catch (e) {
+    log('AI zhrnutie', e.message);
+    return { ok: false, error: e.message };
+  }
+}
+ipcMain.handle('ai-summarize', (e, cues, title, language) => aiSummarize(cues, title, language));
+
 // ---------- Preklad ----------
 async function translate(texts, target, deeplKey) {
   const out = texts.slice();

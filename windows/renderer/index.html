@@ -70,6 +70,12 @@
     </div>
   </div>
   <aside id="side">
+    <div id="tGroup">
+    <div id="tTabs" class="tabs">
+      <button data-tab="auto" title="Prepis z Vimea (titulky videa)"><span data-i="text"></span>Automatický</button>
+      <button data-tab="ai" title="Presnejší prepis zvuku umelou inteligenciou (Groq Whisper)"><span data-i="wave"></span>AI prepis</button>
+      <button data-tab="sum" title="AI zhrnutie videa: obsah, kľúčové momenty a kapitoly s časmi"><span data-i="sparkles"></span>AI zhrnutie</button>
+    </div>
     <div id="transcriptPanel" class="panel">
       <div class="phead"><span data-i="text"></span><b>Prepis</b><div class="spacer"></div><button class="icon" id="tMenu" title="Kopírovať, uložiť, nahrať titulky" data-i="more"></button></div>
       <select id="tTrack" disabled></select>
@@ -78,7 +84,6 @@
       <div id="tList" class="scroll"></div>
       <div class="row small"><label><input type="checkbox" id="tFollow" checked> Sledovať prehrávanie</label><div class="spacer"></div><span id="tStatus"></span></div>
     </div>
-    <div class="splitter"></div>
     <div id="aiPanel" class="panel">
       <div class="phead"><span data-i="wave"></span><b>AI prepis (Groq)</b><div class="spacer"></div><button class="icon" id="aiMenu" title="Kopírovať, uložiť, nahrať ako titulky" data-i="more"></button></div>
       <div class="row"><select id="aiSpeech" title="Jazyk, ktorým sa vo videu hovorí"></select><button id="aiGo" class="primary small-btn"><span data-i="sparkles"></span>Vytvoriť AI prepis</button></div>
@@ -87,6 +92,13 @@
       <input id="aiSearch" type="search" placeholder="Hľadať v AI prepise">
       <div id="aiList" class="scroll"></div>
       <div class="row small"><label><input type="checkbox" id="aiFollow" checked> Sledovať prehrávanie</label><div class="spacer"></div><span id="aiStatus"></span></div>
+    </div>
+    <div id="summaryPanel" class="panel">
+      <div class="phead"><span data-i="sparkles"></span><b>AI zhrnutie</b><div class="spacer"></div><button class="icon" id="sMenu" title="Kopírovať, uložiť" data-i="more"></button></div>
+      <div class="row"><select id="sLang" title="Jazyk zhrnutia"></select><button id="sGo" class="primary small-btn"><span data-i="sparkles"></span>Zhrnúť video</button></div>
+      <div class="row small"><span id="sSpin" class="spin hidden"></span><span id="sStatus"></span></div>
+      <div id="sBody" class="scroll"></div>
+    </div>
     </div>
     <div class="splitter"></div>
     <div id="commentsPanel" class="panel">

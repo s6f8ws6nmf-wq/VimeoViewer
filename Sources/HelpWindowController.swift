@@ -41,6 +41,13 @@ final class HelpWindowController: NSWindowController {
             "„Jazyk“: originál alebo preklad do slovenčiny, češtiny, angličtiny a ďalších jazykov. Voľbu si aplikácia pamätá – cudzojazyčné videá sa automaticky preložia.",
             "Hľadanie v prepise: ⌘F. Menu ⋯: kopírovať prepis, uložiť ako .txt alebo .srt, nahrať vlastné titulky na Vimeo.",
             "Preklad robí Google Prekladač, alebo DeepL, ak zadáte kľúč v Nastaveniach (⌘,).",
+            "Prepínač nad prepisom: Automatický (titulky z Vimea) | AI prepis (presnejší prepis zvuku cez Groq Whisper) | AI zhrnutie. Skratky ⌥⌘1, ⌥⌘4, ⌥⌘5.",
+        ]),
+        ("AI zhrnutie", "sparkles", [
+            "Karta „AI zhrnutie“: kliknite „Zhrnúť video“ – AI (Groq Llama) prečíta prepis a napíše zhrnutie, kľúčové momenty s časmi, kapitoly a postavy/témy.",
+            "Použije sa AI prepis, ak existuje (je presnejší), inak automatický prepis z Vimea. Časy v zhrnutí sú klikateľné.",
+            "Jazyk zhrnutia vyberiete v ponuke vedľa tlačidla. Hotové zhrnutie sa uloží; menu ⋯: kopírovať, uložiť ako .txt, zmazať.",
+            "Potrebný je bezplatný Groq kľúč – ten istý ako pre AI prepis (Nastavenia ⌘,).",
         ]),
         ("Komentáre", "bubble.left.and.bubble.right", [
             "Panel Komentáre zobrazuje komentáre kolaborátorov (s časom a značkou ✓ vyriešené) a verejné komentáre.",

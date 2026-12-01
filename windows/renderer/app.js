@@ -446,7 +446,7 @@ const Video = {
     this.ref = { id: ref.id, hash: ref.hash }; this.title = null; this.author = null;
     $('placeholder') && $('placeholder').remove();
     Player.load(this.ref, start || 0);
-    Transcript.load(this.ref); AITranscript.load(this.ref); Comments.load(this.ref); Share.load(this.ref);
+    Transcript.load(this.ref); AITranscript.load(this.ref); Summary.load(this.ref); Comments.load(this.ref); Share.load(this.ref);
     $('address').value = pageURL(this.ref);
     setTitle('Načítavam…', '');
     const r = await vv.api('GET', `${apiPath(this.ref)}?fields=name,user.name,link`);
@@ -759,6 +759,101 @@ $('aiMenu').onclick = async () => {
   if (id === 'srt') vv.saveText(`AI titulky ${Video.title || ''}.srt`, Transcript.srt.call(T));
   if (id === 'up') { const f = await vv.writeTemp(`AI prepis ${a.ref.id}.srt`, Transcript.srt.call(T)); Transcript.uploadSubtitles(f); }
   if (id === 'del' && a.ref) { try { localStorage.removeItem('ai:' + a.ref.id); } catch {} a.load(a.ref); }
+};
+
+
+// ====================================================== Karty prepisu + AI zhrnutie
+const Tabs = {
+  cur: 'auto',
+  init() {
+    document.querySelectorAll('#tTabs button').forEach(b => b.onclick = () => this.select(b.dataset.tab));
+    this.select(LS.get('transcriptTab', 'auto'));
+  },
+  select(t) {
+    if (!['auto', 'ai', 'sum'].includes(t)) t = 'auto';
+    this.cur = t; LS.set('transcriptTab', t);
+    document.querySelectorAll('#tTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+    $('transcriptPanel').classList.toggle('off', t !== 'auto');
+    $('aiPanel').classList.toggle('off', t !== 'ai');
+    $('summaryPanel').classList.toggle('off', t !== 'sum');
+  },
+};
+Tabs.init();
+
+const SUM_LANGS = [['Slovenčina', 'slovenčina'], ['Čeština', 'čeština'], ['English', 'English'], ['Deutsch', 'Deutsch'], ['Magyar', 'magyar'], ['Polski', 'polski']];
+const Summary = {
+  ref: null, text: '', running: false, req: 0,
+  init() {
+    $('sLang').innerHTML = SUM_LANGS.map(([n, c]) => `<option value="${esc(c)}">${esc(n)}</option>`).join('');
+    $('sLang').value = LS.get('summaryLang', 'slovenčina');
+    this.msg('AI zhrnutie vytvoríte po otvorení videa.');
+  },
+  key() { return this.ref ? `sum:${this.ref.id}:${$('sLang').value}` : null; },
+  load(ref) {
+    this.ref = ref; this.req++; this.running = false;
+    $('sGo').disabled = false; $('sSpin').classList.add('hidden'); $('sStatus').textContent = '';
+    this.showCached();
+  },
+  showCached() {
+    const c = this.key() && LS.get(this.key(), null);
+    if (c) { this.setGo(true); this.show(c); }
+    else {
+      this.text = ''; this.setGo(false);
+      $('sBody').innerHTML = `<div class="status">Kliknite „Zhrnúť video“ – umelá inteligencia prečíta prepis a napíše:<br><br>• o čom video je<br>• kľúčové momenty s časmi<br>• kapitoly a postavy<br><br>Použije sa AI prepis (ak existuje), inak automatický prepis z Vimea. Časy v zhrnutí sú klikateľné.</div>`;
+    }
+  },
+  setGo(done) { $('sGo').innerHTML = icon('sparkles', 16) + (done ? 'Zhrnúť znova' : 'Zhrnúť video'); },
+  msg(s) { $('sBody').innerHTML = `<div class="status">${esc(s)}</div>`; },
+  async go() {
+    if (!this.ref || this.running) return;
+    const s = await vv.settingsGet();
+    if (!s.groqKey) {
+      if (await Modal.confirm('Chýba Groq API kľúč', 'AI zhrnutie používa bezplatný Groq API kľúč (rovnaký ako AI prepis). Vytvoríte ho na console.groq.com a vložíte do Nastavení.', 'Otvoriť Nastavenia')) Settings.show();
+      return;
+    }
+    let cues = AITranscript.original, source = 'AI prepisu';
+    if (!cues.length) { cues = Transcript.original.length ? Transcript.original : Transcript.cues; source = 'automatického prepisu'; }
+    if (!cues.length) { this.msg('Zatiaľ nie je k dispozícii žiadny prepis. Počkajte, kým sa načíta automatický prepis, alebo v karte „AI prepis“ vytvorte AI prepis – potom kliknite „Zhrnúť video“.'); return; }
+    const lang = $('sLang').value, key = this.key(), id = ++this.req;
+    this.running = true; $('sGo').disabled = true; $('sSpin').classList.remove('hidden'); $('sStatus').textContent = 'Pripravujem…';
+    this.msg(`AI analyzuje video z ${source}…`);
+    const r = await vv.aiSummarize(cues.map(c => ({ start: c.start, text: c.text })), Video.title || `Video ${this.ref.id}`, lang);
+    if (key && r.ok) LS.set(key, r.text);
+    if (id !== this.req) return;
+    this.running = false; $('sGo').disabled = false; $('sSpin').classList.add('hidden');
+    if (r.ok) { this.setGo(true); $('sStatus').textContent = `Hotovo – zhrnutie z ${source}`; this.show(r.text); }
+    else { $('sStatus').textContent = ''; this.msg(r.error); }
+  },
+  show(t) {
+    this.text = t;
+    const secs = v => v.split(':').reduce((a, x) => a * 60 + (Number(x) || 0), 0);
+    const inline = l => esc(l).replace(/\[?((?:\d{1,2}:)?\d{1,2}:\d{2})\]?/g, (m, tc) => `<a class="tc" data-t="${secs(tc)}">${tc}</a>`);
+    let html = '', inList = false;
+    for (const raw of t.split('\n')) {
+      const l = raw.trim(); if (!l) continue;
+      const letters = l.replace(/[^\p{L}]/gu, '');
+      const isHead = letters && letters === letters.toUpperCase() && l.length < 40 && !l.startsWith('-');
+      const isBullet = /^[-•*]\s/.test(l);
+      if (inList && !isBullet) { html += '</ul>'; inList = false; }
+      if (isHead) html += `<h4>${esc(l)}</h4>`;
+      else if (isBullet) { if (!inList) { html += '<ul>'; inList = true; } html += `<li>${inline(l.slice(2))}</li>`; }
+      else html += `<p>${inline(l)}</p>`;
+    }
+    if (inList) html += '</ul>';
+    $('sBody').innerHTML = html;
+    $('sBody').querySelectorAll('a.tc').forEach(a => a.onclick = () => Player.seek(Number(a.dataset.t)));
+    $('sBody').scrollTop = 0;
+  },
+};
+Summary.init();
+$('sGo').onclick = () => Summary.go();
+$('sLang').onchange = () => { LS.set('summaryLang', $('sLang').value); if (!Summary.running && Summary.ref) Summary.showCached(); };
+vv.on('summary-progress', text => { if (Summary.running) $('sStatus').textContent = text; });
+$('sMenu').onclick = async () => {
+  const id = await vv.menu([{ id: 'copy', label: 'Kopírovať zhrnutie' }, { id: 'txt', label: 'Uložiť zhrnutie ako .txt…' }, '-', { id: 'del', label: 'Zmazať uložené zhrnutie' }]);
+  if (id === 'copy' && Summary.text) { vv.copy(Summary.text); toast('✓ Skopírované'); }
+  if (id === 'txt' && Summary.text) vv.saveText(`${Video.title || 'video'} – AI zhrnutie.txt`, Summary.text);
+  if (id === 'del' && Summary.key()) { try { localStorage.removeItem(Summary.key()); } catch {} if (!Summary.running) Summary.showCached(); }
 };
 
 // ====================================================== Aktualizácie
@@ -1080,7 +1175,7 @@ const Settings = {
       <p>Predvolene prekladá Google Prekladač. Pre kvalitnejší preklad zadajte kľúč DeepL (bezplatný účet na deepl.com/pro-api).</p>
       <div class="field"><span>DeepL kľúč:</span><input id="deeplKey" type="password" value="${esc(s.deeplKey || '')}"></div>
       <h3>AI prepis (Groq)</h3>
-      <p>Panel „AI prepis“ prepíše zvuk videa službou Groq (Whisper) aj s presnými časmi. Kľúč je zadarmo: console.groq.com → API Keys → Create API Key.</p>
+      <p>Karta „AI prepis“ prepíše zvuk videa službou Groq (Whisper) aj s presnými časmi. Kľúč je zadarmo: console.groq.com → API Keys → Create API Key.</p>
       <div class="field"><span>Groq kľúč:</span><input id="groqKey" type="password" placeholder="gsk_…" value="${esc(s.groqKey || '')}"></div>
       <button id="groqGet">Získať kľúč na console.groq.com</button>
       <div class="btns"><button class="primary" id="setSave">Uložiť a zavrieť</button></div>`);
@@ -1105,7 +1200,8 @@ const Help = {
       sec('Knižnica', ['Vľavo je strom priečinkov – ▸ rozbalí podpriečinky, kliknutím priečinok otvoríte.', 'Vpravo je mriežka: priečinky, potom videá. Cesta hore slúži na návrat, ‹ ide o úroveň vyššie.', 'Obľúbené: ☆ pri ceste alebo pravý klik na priečinok. Obľúbené sú navrchu bočného panela.', 'Pravý klik na video: Otvoriť, Stiahnuť, Kopírovať odkaz. „Nahrať video…“ (Ctrl+U) nahrá videá do otvoreného priečinka.']) +
       sec('Video a ovládanie', ['Ovládanie je v lište pod videom: prehrať/pauza (Ctrl+Enter), ±10 s, čas, časová os, hlasitosť, rýchlosť, titulky (CC), kvalita, obraz v obraze, celá obrazovka.', 'Bodky na časovej osi sú komentáre – oranžové od kolaborátorov, modré s časom v texte. Prejdite myšou pre text, kliknite pre skok.']) +
       sec('Prepis', ['Prepis sa načíta automaticky. Kliknutím na vetu pretočíte video, aktuálna veta sa zvýrazňuje.', '„Jazyk“: originál alebo preklad (slovenčina, čeština, angličtina…). Voľbu si aplikácia pamätá.', 'Menu ⋯: kopírovať, uložiť .txt / .srt, nahrať vlastné titulky na Vimeo. Hľadanie: Ctrl+F.']) +
-      sec('AI prepis (Groq)', ['Panel „AI prepis“ pod Prepisom: zvoľte jazyk reči (alebo automaticky) a kliknite „Vytvoriť AI prepis“. Zvuk videa prepíše umelá inteligencia Groq (Whisper) aj s presnými časmi.', 'Hotový prepis sa uloží – pri ďalšom otvorení videa sa zobrazí hneď. Funguje klik na vetu, hľadanie, preklad, export a nahratie ako titulky na Vimeo (menu ⋯).', 'Potrebný je bezplatný Groq kľúč (☰ → Nastavenia) a prístup k súboru videa (sťahovanie povolené).']) +
+      sec('AI zhrnutie', ['Nad prepisom je prepínač: Automatický (titulky z Vimea) | AI prepis (Groq Whisper) | AI zhrnutie.', 'Karta „AI zhrnutie“ → „Zhrnúť video“: AI (Groq Llama) napíše zhrnutie, kľúčové momenty s časmi, kapitoly a postavy/témy. Použije AI prepis, ak existuje, inak automatický prepis. Časy sú klikateľné.', 'Hotové zhrnutie sa uloží; menu ⋯: kopírovať, uložiť .txt, zmazať. Potrebný je ten istý bezplatný Groq kľúč ako pre AI prepis.']) +
+      sec('AI prepis (Groq)', ['Karta „AI prepis“: zvoľte jazyk reči (alebo automaticky) a kliknite „Vytvoriť AI prepis“. Zvuk videa prepíše umelá inteligencia Groq (Whisper) aj s presnými časmi.', 'Hotový prepis sa uloží – pri ďalšom otvorení videa sa zobrazí hneď. Funguje klik na vetu, hľadanie, preklad, export a nahratie ako titulky na Vimeo (menu ⋯).', 'Potrebný je bezplatný Groq kľúč (☰ → Nastavenia) a prístup k súboru videa (sťahovanie povolené).']) +
       sec('Komentáre', ['Kliknite do poľa komentára – video sa zastaví a zaznamená sa čas (štítok ⏱). Napíšte text a stlačte Pridať alebo Enter. Rovnako Ctrl+K.', 'Pod komentárom: Odpovedať, Upraviť, Zmazať (vlastné komentáre alebo všetky, ak ste vlastník videa).']) +
       sec('Zdieľanie a menu Video', ['Review link: odkaz, cez ktorý môžu ostatní pozerať a komentovať (kopírovať, e-mail, otvoriť).', 'Menu „Video ▾“: Nahradiť video novým súborom (nová verzia – odkaz aj komentáre ostanú), Stiahnuť, Nahrať titulky, Otvoriť na vimeo.com.', 'Lišta: kopírovať odkaz (aj od aktuálneho času), embed kód, QR kód, sociálne siete.']) +
       sec('Odkazy z iných aplikácií', ['Menu ☰ → Nastavenia → „Nastaviť ako predvolený prehliadač“. Vimeo odkazy sa potom otvoria tu, ostatné vo vašom prehliadači.']) +

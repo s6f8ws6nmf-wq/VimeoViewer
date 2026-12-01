@@ -61,7 +61,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         let deeplRow = NSStackView(views: [deeplField, deeplSave])
         deeplRow.orientation = .horizontal
 
-        let groqInfo = UI.wrappingLabel("AI prepis (panel pod Prepisom) prepíše zvuk videa službou Groq (Whisper). Kľúč je zadarmo: console.groq.com → API Keys → Create API Key.")
+        let groqInfo = UI.wrappingLabel("AI prepis a AI zhrnutie (karty v paneli Prepis) používajú službu Groq. Kľúč je zadarmo: console.groq.com → API Keys → Create API Key.")
         groqField.placeholderString = "Groq API kľúč (gsk_…)"
         groqField.stringValue = AITranscriber.groqKey ?? ""
         let groqSave = UI.button("Uložiť", target: self, action: #selector(saveGroq))
