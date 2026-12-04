@@ -228,7 +228,7 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
 
         searchField.placeholderString = "Hľadať videá"
         searchField.target = self
-        searchField.action = #selector(search)
+        searchField.action = #selector(searchChanged)
         searchField.sendsWholeSearchString = false
         searchField.sendsSearchStringImmediately = false
         searchField.widthAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
@@ -911,10 +911,10 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         _ = view
         searchField.stringValue = text
         if roots.isEmpty && !loadedOnce { showIfNeeded() }
-        search()
+        searchChanged()
     }
 
-    @objc private func search() {
+    @objc private func searchChanged() {
         let q = searchField.stringValue.trimmingCharacters(in: .whitespaces)
         searchQuery = q.isEmpty ? nil : q
         loadLevel()
@@ -1228,9 +1228,6 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
     }
 }
 
-final class FlippedView: NSView {
-    override var isFlipped: Bool { true }
-}
 
 // MARK: - Dlaždica mriežky
 
