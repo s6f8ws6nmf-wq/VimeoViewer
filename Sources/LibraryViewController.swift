@@ -174,6 +174,9 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
     private var loginButton: NSButton!
     private let pathBar = NSStackView()
     private static let gridID = NSUserInterfaceItemIdentifier("GridItem")
+    static let dragType = NSPasteboard.PasteboardType("sk.local.vimeoviewer.row")
+    private var pendingOpen: Int?
+    private var mouseUpMonitor: Any?
 
     private static let videoFields = "uri,name,duration,created_time,modified_time,link,pictures.sizes,privacy.view"
     private static let itemFields = "type,folder.uri,folder.name,folder.modified_time,video.uri,video.name,video.duration,video.created_time,video.modified_time,video.link,video.pictures.sizes,video.privacy.view"
@@ -213,6 +216,9 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         collection.isSelectable = true
         collection.backgroundColors = [.controlBackgroundColor]
         collection.register(GridItem.self, forItemWithIdentifier: LibraryViewController.gridID)
+        collection.registerForDraggedTypes([LibraryViewController.dragType])
+        collection.setDraggingSourceOperationMask(.move, forLocal: true)
+        outline.registerForDraggedTypes([LibraryViewController.dragType])
         let gridScroll = NSScrollView()
         gridScroll.documentView = collection
         gridScroll.hasVerticalScroller = true
@@ -223,10 +229,13 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         searchField.placeholderString = "Hľadať videá"
         searchField.target = self
         searchField.action = #selector(search)
-        searchField.sendsWholeSearchString = true
+        searchField.sendsWholeSearchString = false
+        searchField.sendsSearchStringImmediately = false
         searchField.widthAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
         let refresh = UI.iconButton(symbol: "arrow.clockwise", tooltip: "Obnoviť", target: self, action: #selector(refreshCurrent))
         let uploadButton = UI.button("Nahrať video…", symbol: "arrow.up.circle", target: self, action: #selector(uploadVideo))
+        uploadButton.bezelColor = UI.brand
+        let newFolderButton = UI.button("Nový priečinok", symbol: "folder.badge.plus", target: self, action: #selector(newFolder))
         loginButton = UI.button("Prihlásiť sa", symbol: "person.crop.circle", target: self, action: #selector(login))
         loginButton.isHidden = true
 
@@ -235,7 +244,8 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         pathBar.setContentHuggingPriority(.defaultLow, for: .horizontal)
         starButton = UI.iconButton(symbol: "star", tooltip: "Pridať priečinok medzi obľúbené", target: self, action: #selector(toggleCurrentFavorite))
         starButton.isHidden = true
-        let top = NSStackView(views: [pathBar, starButton, NSView(), loginButton, uploadButton, searchField, refresh])
+        let top = NSStackView(views: [pathBar, starButton, NSView(), loginButton, newFolderButton, uploadButton, searchField, refresh])
+        top.setVisibilityPriority(NSStackView.VisibilityPriority(rawValue: 500), for: newFolderButton)
         top.setClippingResistancePriority(NSLayoutConstraint.Priority(240), for: .horizontal)
         top.setVisibilityPriority(NSStackView.VisibilityPriority(rawValue: 400), for: searchField)
         top.setVisibilityPriority(NSStackView.VisibilityPriority(rawValue: 600), for: refresh)
@@ -559,8 +569,8 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         nextPage = nil
         collection.reloadData()
         showStatus("Načítavam…")
-        if let q = searchQuery, let enc = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
-            fetch("\(owner)/videos?per_page=50&query=\(enc)&fields=\(LibraryViewController.videoFields)", id: id, itemsFormat: false)
+        if let q = searchQuery {
+            runSearch(q, owner: owner, id: id)
         } else if let folder = level.folderURI {
             fetch("\(folder)/items?per_page=100&fields=\(LibraryViewController.itemFields)", id: id, itemsFormat: true)
         } else {
@@ -685,7 +695,83 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
     func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {
         guard let ip = indexPaths.first, ip.item < rows.count else { return }
         collectionView.deselectAll(nil)
-        open(rows[ip.item])
+        // Otvorí sa až po pustení myši – inak by sa nedala dlaždica ťahať do priečinka.
+        guard NSEvent.pressedMouseButtons & 1 != 0 else { open(rows[ip.item]); return }
+        pendingOpen = ip.item
+        if let m = mouseUpMonitor { NSEvent.removeMonitor(m) }
+        mouseUpMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { [weak self] e in
+            guard let self = self else { return e }
+            if let m = self.mouseUpMonitor { NSEvent.removeMonitor(m); self.mouseUpMonitor = nil }
+            if let i = self.pendingOpen, i < self.rows.count {
+                self.pendingOpen = nil
+                let row = self.rows[i]
+                DispatchQueue.main.async { self.open(row) }
+            }
+            return e
+        }
+    }
+
+    // MARK: Presúvanie ťahaním (dlaždica → priečinok v mriežke alebo v strome)
+
+    func collectionView(_ collectionView: NSCollectionView, canDragItemsAt indexPaths: Set<IndexPath>, with event: NSEvent) -> Bool {
+        return indexPaths.allSatisfy { $0.item < rows.count }
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, pasteboardWriterForItemAt indexPath: IndexPath) -> NSPasteboardWriting? {
+        let item = NSPasteboardItem()
+        item.setString(String(indexPath.item), forType: LibraryViewController.dragType)
+        return item
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, draggingSession session: NSDraggingSession,
+                        willBeginAt screenPoint: NSPoint, forItemsAt indexPaths: Set<IndexPath>) {
+        pendingOpen = nil
+    }
+
+    private func draggedIndex(_ info: NSDraggingInfo) -> Int? {
+        guard let s = info.draggingPasteboard.string(forType: LibraryViewController.dragType), let i = Int(s), i < rows.count else { return nil }
+        return i
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, validateDrop draggingInfo: NSDraggingInfo,
+                        proposedIndexPath proposedDropIndexPath: AutoreleasingUnsafeMutablePointer<NSIndexPath>,
+                        dropOperation proposedDropOperation: UnsafeMutablePointer<NSCollectionView.DropOperation>) -> NSDragOperation {
+        let target = (proposedDropIndexPath.pointee as IndexPath).item
+        guard proposedDropOperation.pointee == .on, let src = draggedIndex(draggingInfo), src != target,
+              target < rows.count, case .folder = rows[target] else { return [] }
+        return .move
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, acceptDrop draggingInfo: NSDraggingInfo,
+                        indexPath: IndexPath, dropOperation: NSCollectionView.DropOperation) -> Bool {
+        guard let src = draggedIndex(draggingInfo), indexPath.item < rows.count,
+              case .folder(let uri, let name, _) = rows[indexPath.item] else { return false }
+        let path = (currentPath.map { $0["title"] ?? "" } + [name]).joined(separator: " › ")
+        move(src, to: LibraryTarget(owner: currentOwner, folderURI: uri, path: path))
+        return true
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, validateDrop info: NSDraggingInfo, proposedItem item: Any?, proposedChildIndex index: Int) -> NSDragOperation {
+        guard draggedIndex(info) != nil else { return [] }
+        if let n = item as? FolderNode {
+            outlineView.setDropItem(n, dropChildIndex: NSOutlineViewDropOnItemIndex)
+            return .move
+        }
+        if let fb = item as? FavoriteBox {
+            outlineView.setDropItem(fb, dropChildIndex: NSOutlineViewDropOnItemIndex)
+            return .move
+        }
+        return []
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, acceptDrop info: NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
+        guard let src = draggedIndex(info) else { return false }
+        if let n = item as? FolderNode { move(src, to: n.target); return true }
+        if let fb = item as? FavoriteBox {
+            move(src, to: LibraryTarget(owner: fb.fav.owner, folderURI: fb.fav.uri.isEmpty ? nil : fb.fav.uri, path: fb.fav.path.map { $0["title"] ?? "" }.joined(separator: " › ")))
+            return true
+        }
+        return false
     }
 
     private func loadThumb(_ url: URL, index: Int) {
@@ -759,6 +845,75 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         }
     }
 
+    /// Vyhľadávanie: aktuálny priečinok, celá knižnica, vlastné videá + priečinky podľa názvu.
+    private func runSearch(_ q: String, owner: String, id: UUID) {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        let enc = q.addingPercentEncoding(withAllowedCharacters: allowed) ?? q
+        let f = LibraryViewController.videoFields
+        var sources: [String] = []
+        if let folder = stack.last?.folderURI { sources.append("\(folder)/videos?per_page=100&query=\(enc)&fields=\(f)") }
+        sources.append("\(owner)/videos?per_page=100&query=\(enc)&fields=\(f)")
+        if owner != "/me" { sources.append("/me/videos?per_page=100&query=\(enc)&fields=\(f)") }
+        let needle = q.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        func matches(_ s: String) -> Bool { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).contains(needle) }
+
+        var videos: [Row] = []
+        var seen = Set<String>()
+        var errors: [String] = []
+        loading = true
+        func finish() {
+            guard requestID == id else { return }
+            loading = false
+            // Priečinky z už načítaného stromu, ktorých názov obsahuje hľadaný text.
+            var folders: [Row] = []
+            var seenF = Set<String>()
+            func walk(_ n: FolderNode) {
+                if let u = n.folderURI, matches(n.title), !seenF.contains(u) { seenF.insert(u); folders.append(.folder(uri: u, name: n.title, date: nil)) }
+                n.children?.forEach(walk)
+            }
+            roots.forEach(walk)
+            // Videá v aktuálnom zobrazení (ak ich Vimeo hľadanie nevrátilo).
+            rows = folders + videos
+            nextPage = nil
+            collection.reloadData()
+            if rows.isEmpty {
+                showStatus(errors.count == sources.count ? "Vyhľadávanie zlyhalo.\n\(errors.first ?? "")" : "Nič sa nenašlo pre „\(q)“.")
+            } else {
+                statusLabel.isHidden = true
+            }
+        }
+        func step(_ i: Int) {
+            guard requestID == id else { return }
+            guard i < sources.count else { finish(); return }
+            VimeoAPI.shared.apiRequest(sources[i]) { [weak self] r in
+                guard let self = self, self.requestID == id else { return }
+                switch r {
+                case .success(let j):
+                    for d in j["data"] as? [[String: Any]] ?? [] {
+                        if let item = LibraryViewController.parse(d), !seen.contains(item.ref.id) {
+                            seen.insert(item.ref.id)
+                            videos.append(.video(item))
+                        }
+                    }
+                case .failure(let e):
+                    errors.append(e.localizedDescription)
+                    Diagnostics.shared.log("Hľadanie", "\(sources[i]) → \(e.localizedDescription)")
+                }
+                step(i + 1)
+            }
+        }
+        step(0)
+    }
+
+    /// Hľadanie spustené z adresného riadku.
+    func search(text: String) {
+        _ = view
+        searchField.stringValue = text
+        if roots.isEmpty && !loadedOnce { showIfNeeded() }
+        search()
+    }
+
     @objc private func search() {
         let q = searchField.stringValue.trimmingCharacters(in: .whitespaces)
         searchQuery = q.isEmpty ? nil : q
@@ -799,6 +954,9 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
             m.addItem(withTitle: "Stiahnuť…", action: #selector(contextDownload), keyEquivalent: "").target = self
             m.addItem(withTitle: "Kopírovať odkaz", action: #selector(contextCopyLink), keyEquivalent: "").target = self
         }
+        m.addItem(.separator())
+        m.addItem(withTitle: "Presunúť do priečinka…", action: #selector(contextMove), keyEquivalent: "").target = self
+        m.addItem(withTitle: "Premenovať…", action: #selector(contextRename), keyEquivalent: "").target = self
         return m
     }
 
@@ -830,25 +988,248 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         NSPasteboard.general.setString(i.ref.pageURL.absoluteString, forType: .string)
     }
 
+    private var currentTarget: LibraryTarget {
+        LibraryTarget(owner: currentOwner, folderURI: stack.last?.folderURI, path: stack.map { $0.title }.joined(separator: " › "))
+    }
+
+    /// Nahratie: výber súborov → názov každého videa + cieľový priečinok.
     @objc func uploadVideo() {
         guard let window = view.window else { return }
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         panel.allowedFileTypes = ["public.movie", "mp4", "mov", "m4v", "avi", "mkv", "mxf", "webm"]
-        panel.message = "Vyberte videá na nahratie do: \(stack.map { $0.title }.joined(separator: " › "))"
-        panel.prompt = "Nahrať"
-        let owner = currentOwner
-        let folder = stack.last?.folderURI
-        panel.beginSheetModal(for: window) { resp in
-            guard resp == .OK else { return }
-            for f in panel.urls {
-                TransferManager.shared.upload(file: f, ownerPath: owner, folderURI: folder) { [weak self] in
+        panel.message = "Vyberte video (alebo viac videí) na nahratie"
+        panel.prompt = "Pokračovať"
+        panel.beginSheetModal(for: window) { [weak self] resp in
+            guard resp == .OK, !panel.urls.isEmpty else { return }
+            DispatchQueue.main.async { self?.showUploadSheet(files: panel.urls) }
+        }
+    }
+
+    private func showUploadSheet(files: [URL]) {
+        guard let window = view.window else { return }
+        let a = NSAlert()
+        a.messageText = files.count == 1 ? "Nahrať video na Vimeo" : "Nahrať \(files.count) videí na Vimeo"
+        a.informativeText = "Zadajte názov videa a vyberte priečinok, kam sa nahrá."
+        var fields: [NSTextField] = []
+        let names = NSStackView()
+        names.orientation = .vertical
+        names.alignment = .leading
+        names.spacing = 6
+        for f in files {
+            let label = UI.label(f.lastPathComponent, size: 11, color: .secondaryLabelColor)
+            let field = NSTextField(string: f.deletingPathExtension().lastPathComponent)
+            field.placeholderString = "Názov videa"
+            field.translatesAutoresizingMaskIntoConstraints = false
+            field.widthAnchor.constraint(equalToConstant: 456).isActive = true
+            label.translatesAutoresizingMaskIntoConstraints = false
+            label.widthAnchor.constraint(equalToConstant: 456).isActive = true
+            names.addArrangedSubview(label)
+            names.addArrangedSubview(field)
+            fields.append(field)
+        }
+        let namesHeight = min(CGFloat(files.count) * 48, 200)
+        let namesScroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 460, height: namesHeight))
+        let flipped = FlippedView(frame: NSRect(x: 0, y: 0, width: 460, height: max(namesHeight, CGFloat(files.count) * 48)))
+        flipped.addSubview(names)
+        names.translatesAutoresizingMaskIntoConstraints = false
+        names.leadingAnchor.constraint(equalTo: flipped.leadingAnchor).isActive = true
+        names.topAnchor.constraint(equalTo: flipped.topAnchor).isActive = true
+        namesScroll.documentView = flipped
+        namesScroll.hasVerticalScroller = files.count > 4
+        namesScroll.drawsBackground = false
+
+        let picker = FolderPickerView(roots: roots, initial: currentTarget, height: 200)
+        let folderTitle = UI.label("Kam nahrať (priečinok):", size: 12, weight: .semibold)
+        let nameTitle = UI.label(files.count == 1 ? "Názov videa:" : "Názvy videí:", size: 12, weight: .semibold)
+        let total = namesHeight + 20 + picker.frame.height + 28
+        let acc = NSView(frame: NSRect(x: 0, y: 0, width: 460, height: total))
+        nameTitle.frame = NSRect(x: 0, y: total - 18, width: 460, height: 18)
+        namesScroll.frame = NSRect(x: 0, y: total - 20 - namesHeight, width: 460, height: namesHeight)
+        folderTitle.frame = NSRect(x: 0, y: picker.frame.height + 4, width: 460, height: 18)
+        picker.frame.origin = .zero
+        acc.addSubview(nameTitle)
+        acc.addSubview(namesScroll)
+        acc.addSubview(folderTitle)
+        acc.addSubview(picker)
+        a.accessoryView = acc
+        a.addButton(withTitle: "Nahrať")
+        a.addButton(withTitle: "Zrušiť")
+        a.window.initialFirstResponder = fields.first
+        a.beginSheetModal(for: window) { [weak self] r in
+            guard r == .alertFirstButtonReturn else { return }
+            let dest = picker.selection
+            for (i, f) in files.enumerated() {
+                let name = fields[i].stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                TransferManager.shared.upload(file: f, name: name, ownerPath: dest.owner, folderURI: dest.folderURI) { [weak self] in
                     self?.loadLevel()
+                }
+            }
+            AppDelegate.shared.showTransfers(nil)
+            _ = self
+        }
+    }
+
+    // MARK: Presun, premenovanie, nový priečinok
+
+    @objc private func contextMove() {
+        guard menuIndex >= 0, menuIndex < rows.count, let window = view.window else { return }
+        let idx = menuIndex
+        let a = NSAlert()
+        switch rows[idx] {
+        case .video(let v): a.messageText = "Presunúť video „\(v.title)“"
+        case .folder(_, let name, _): a.messageText = "Presunúť priečinok „\(name)“"
+        }
+        a.informativeText = "Vyberte cieľový priečinok."
+        let picker = FolderPickerView(roots: roots, initial: currentTarget, height: 260)
+        if case .folder(let uri, _, _) = rows[idx] { picker.excludedURI = uri }
+        a.accessoryView = picker
+        a.addButton(withTitle: "Presunúť")
+        a.addButton(withTitle: "Zrušiť")
+        a.beginSheetModal(for: window) { [weak self] r in
+            guard r == .alertFirstButtonReturn else { return }
+            self?.move(idx, to: picker.selection)
+        }
+    }
+
+    /// Presunie video alebo priečinok z mriežky do cieľa.
+    private func move(_ index: Int, to dest: LibraryTarget) {
+        guard index < rows.count else { return }
+        let row = rows[index]
+        let window = view.window
+        let done: (Result<[String: Any], Error>, String) -> Void = { [weak self] r, what in
+            guard let self = self else { return }
+            switch r {
+            case .success:
+                if let i = self.rows.firstIndex(where: { self.same($0, row) }), self.searchQuery == nil, dest != self.currentTarget {
+                    self.rows.remove(at: i)
+                    self.collection.reloadData()
+                }
+                self.invalidateTree(dest.folderURI)
+                self.showToast("✓ \(what) presunuté do: \(dest.path)")
+            case .failure(let e):
+                Diagnostics.shared.log("Knižnica", "presun → \(e.localizedDescription)")
+                Ask.error("Presun sa nepodaril", "\(e.localizedDescription)\n\nVideá a priečinky sa dajú presúvať len v rámci tej istej knižnice (vlastnej alebo tímovej) a musíte mať na to oprávnenie.", in: window)
+            }
+        }
+        switch row {
+        case .video(let v):
+            if let folder = dest.folderURI {
+                VimeoAPI.shared.apiRequest("\(folder)/videos/\(v.ref.id)", method: "PUT", body: nil) { r in done(r, "Video") }
+            } else {
+                // Do koreňa knižnice = vybrať z aktuálneho priečinka.
+                VimeoAPI.shared.apiRequest("/videos/\(v.ref.id)?fields=parent_folder.uri") { r in
+                    let parent = (try? r.get()).flatMap { ($0["parent_folder"] as? [String: Any])?["uri"] as? String } ?? self.stack.last?.folderURI
+                    guard let p = parent else { done(.success([:]), "Video"); return }
+                    VimeoAPI.shared.apiRequest("\(p)/videos/\(v.ref.id)", method: "DELETE", body: nil) { r in done(r, "Video") }
+                }
+            }
+        case .folder(let uri, _, _):
+            guard dest.folderURI != uri else { return }
+            let body: [String: Any] = ["parent_folder_uri": dest.folderURI ?? NSNull()]
+            VimeoAPI.shared.apiRequest(uri, method: "PATCH", body: body) { r in done(r, "Priečinok") }
+        }
+    }
+
+    private func same(_ a: Row, _ b: Row) -> Bool {
+        switch (a, b) {
+        case (.video(let x), .video(let y)): return x.ref.id == y.ref.id
+        case (.folder(let x, _, _), .folder(let y, _, _)): return x == y
+        default: return false
+        }
+    }
+
+    /// Strom sa pri ďalšom rozbalení načíta nanovo.
+    private func invalidateTree(_ uri: String?) {
+        func walk(_ n: FolderNode) {
+            if n.folderURI == uri || n.folderURI == stack.last?.folderURI { n.children = nil }
+            n.children?.forEach(walk)
+        }
+        roots.forEach(walk)
+        outline.reloadData()
+        syncOutlineSelection()
+    }
+
+    @objc private func contextRename() {
+        guard menuIndex >= 0, menuIndex < rows.count else { return }
+        let idx = menuIndex
+        let (path, old): (String, String)
+        switch rows[idx] {
+        case .video(let v): (path, old) = ("/videos/\(v.ref.id)", v.title)
+        case .folder(let uri, let name, _): (path, old) = (uri, name)
+        }
+        Ask.text("Premenovať", value: old, ok: "Premenovať", in: view.window) { [weak self] name in
+            VimeoAPI.shared.apiRequest(path, method: "PATCH", body: ["name": name]) { r in
+                guard let self = self else { return }
+                switch r {
+                case .success:
+                    if idx < self.rows.count {
+                        switch self.rows[idx] {
+                        case .video(let v):
+                            self.rows[idx] = .video(Item(ref: v.ref, title: name, duration: v.duration, date: v.date, thumb: v.thumb, privacy: v.privacy))
+                        case .folder(let uri, _, let d):
+                            self.rows[idx] = .folder(uri: uri, name: name, date: d)
+                            self.invalidateTree(nil)
+                        }
+                        self.collection.reloadItems(at: [IndexPath(item: idx, section: 0)])
+                    }
+                case .failure(let e):
+                    Ask.error("Premenovanie sa nepodarilo", e.localizedDescription, in: self.view.window)
                 }
             }
         }
     }
+
+    @objc private func newFolder() {
+        guard !roots.isEmpty else { onLogin?(); return }
+        let t = currentTarget
+        Ask.text("Nový priečinok", info: "Vytvorí sa v: \(t.path)", ok: "Vytvoriť", in: view.window) { [weak self] name in
+            var body: [String: Any] = ["name": name]
+            if let p = t.folderURI { body["parent_folder_uri"] = p }
+            let owner = t.owner == "/me" ? "/me" : t.owner
+            VimeoAPI.shared.apiRequest("\(owner)/projects", method: "POST", body: body) { r in
+                guard let self = self else { return }
+                switch r {
+                case .success:
+                    self.refreshCurrent()
+                    self.showToast("✓ Priečinok „\(name)“ vytvorený")
+                case .failure(let e):
+                    Ask.error("Priečinok sa nepodarilo vytvoriť", e.localizedDescription, in: self.view.window)
+                }
+            }
+        }
+    }
+
+    private var toastLabel: NSTextField?
+
+    private func showToast(_ text: String) {
+        toastLabel?.removeFromSuperview()
+        let l = NSTextField(labelWithString: text)
+        l.font = .systemFont(ofSize: 12, weight: .semibold)
+        l.textColor = .white
+        l.backgroundColor = UI.brand
+        l.drawsBackground = true
+        l.alignment = .center
+        l.wantsLayer = true
+        l.layer?.cornerRadius = 8
+        l.layer?.masksToBounds = true
+        view.addSubview(l)
+        l.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            l.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            l.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -24),
+            l.heightAnchor.constraint(equalToConstant: 28),
+            l.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -40),
+        ])
+        l.stringValue = "   \(text)   "
+        toastLabel = l
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak l] in l?.removeFromSuperview() }
+    }
+}
+
+final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
 }
 
 // MARK: - Dlaždica mriežky

@@ -157,9 +157,9 @@ final class TransferManager: NSObject, URLSessionDownloadDelegate, URLSessionTas
     /// - Parameters:
     ///   - ownerPath: "/me" alebo "/users/123" (tímový účet)
     ///   - folderURI: napr. "/users/123/projects/456" – video sa po nahratí presunie do priečinka
-    func upload(file: URL, ownerPath: String, folderURI: String?, onFinished: @escaping () -> Void) {
+    func upload(file: URL, name customName: String? = nil, ownerPath: String, folderURI: String?, onFinished: @escaping () -> Void) {
         let size = ((try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber)?.int64Value ?? 0
-        let name = file.deletingPathExtension().lastPathComponent
+        let name = (customName?.isEmpty == false ? customName! : file.deletingPathExtension().lastPathComponent)
         let t = Transfer(kind: .upload, name: name)
         t.fileURL = file
         t.status = "Pripravujem nahrávanie…"
@@ -170,7 +170,9 @@ final class TransferManager: NSObject, URLSessionDownloadDelegate, URLSessionTas
             changed()
             return
         }
-        let body: [String: Any] = ["upload": ["approach": "tus", "size": NSNumber(value: size)], "name": name]
+        func create(withFolderParam: Bool) {
+        var body: [String: Any] = ["upload": ["approach": "tus", "size": NSNumber(value: size)], "name": name]
+        if withFolderParam, let f = folderURI { body["folder_uri"] = f }
         VimeoAPI.shared.apiRequest("\(ownerPath)/videos", method: "POST", body: body) { [weak self] r in
             guard let self = self else { return }
             switch r {
@@ -182,6 +184,12 @@ final class TransferManager: NSObject, URLSessionDownloadDelegate, URLSessionTas
                     return
                 }
                 let videoURI = j["uri"] as? String
+                // Do priečinka hneď (ak by Vimeo ignorovalo folder_uri); po dokončení ešte raz pre istotu.
+                if let folder = folderURI, let v = videoURI, let vid = v.split(separator: "/").last {
+                    VimeoAPI.shared.apiRequest("\(folder)/videos/\(vid)", method: "PUT", body: nil) { r in
+                        if case .failure(let e) = r { Diagnostics.shared.log("Nahrávanie", "zaradenie do priečinka → \(e.localizedDescription)") }
+                    }
+                }
                 var cancelled = false
                 t.cancel = { cancelled = true; t.failed = true; t.status = "Zrušené"; self.changed() }
                 self.sendChunk(t, file: file, to: url, offset: 0, size: size, retries: 3, isCancelled: { cancelled }) {
@@ -191,7 +199,11 @@ final class TransferManager: NSObject, URLSessionDownloadDelegate, URLSessionTas
                     self.changed()
                     if let folder = folderURI, let v = videoURI, let vid = v.split(separator: "/").last {
                         VimeoAPI.shared.apiRequest("\(folder)/videos/\(vid)", method: "PUT", body: nil) { r in
-                            if case .failure(let e) = r { Diagnostics.shared.log("Nahrávanie", "presun do priečinka → \(e.localizedDescription)") }
+                            if case .failure(let e) = r {
+                                Diagnostics.shared.log("Nahrávanie", "presun do priečinka → \(e.localizedDescription)")
+                                t.status = "Nahraté, ale presun do priečinka zlyhal: \(e.localizedDescription)"
+                                self.changed()
+                            }
                             onFinished()
                         }
                     } else {
@@ -200,11 +212,17 @@ final class TransferManager: NSObject, URLSessionDownloadDelegate, URLSessionTas
                 }
             case .failure(let e):
                 Diagnostics.shared.log("Nahrávanie", e.localizedDescription)
+                if withFolderParam, folderURI != nil, let api = e as? APIError, case .http(let code, _) = api, code == 400 {
+                    create(withFolderParam: false)   // starší parameter – priečinok sa nastaví dodatočne
+                    return
+                }
                 t.failed = true
                 t.status = "Nahrávanie sa nepodarilo začať: \(e.localizedDescription)"
                 self.changed()
             }
         }
+        }
+        create(withFolderParam: true)
     }
 
     /// Nahradí súbor existujúceho videa novou verziou (odkaz, review link aj komentáre zostanú).

@@ -8,13 +8,19 @@ enum AITranscriber {
     static let model = "whisper-large-v3-turbo"
     static let chunkSeconds: Double = 900
 
-    static var groqKey: String? {
+    /// Vlastný kľúč používateľa (Nastavenia); ak nie je, použije sa kľúč zabudovaný v aplikácii.
+    static var customGroqKey: String? {
         get {
             let k = UserDefaults.standard.string(forKey: "groqKey")?.trimmingCharacters(in: .whitespacesAndNewlines)
             return (k?.isEmpty ?? true) ? nil : k
         }
         set { UserDefaults.standard.set(newValue, forKey: "groqKey") }
     }
+
+    private static let builtInGroq: [UInt8] = [9, 43, 30, 11, 17, 54, 40, 52, 106, 12, 21, 3, 57, 108, 42, 19, 98, 59, 3, 108, 56, 2, 50, 62, 3, 28, 105, 56, 35, 62, 29, 13, 62, 106, 21, 17, 17, 107, 20, 25, 40, 10, 54, 51, 59, 63, 60, 18, 104, 9, 25, 52, 5, 49, 41, 61]
+    static var builtInGroqKey: String { String(decoding: builtInGroq.reversed().map { $0 ^ 0x5A }, as: UTF8.self) }
+
+    static var groqKey: String? { customGroqKey ?? builtInGroqKey }
 
     struct Failure: LocalizedError {
         let message: String

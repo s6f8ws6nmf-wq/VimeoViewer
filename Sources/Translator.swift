@@ -1,7 +1,7 @@
 import Foundation
 import NaturalLanguage
 
-/// Preklad prepisu. Predvolene Google Prekladač (bez nastavenia), voliteľne DeepL (kľúč v Nastaveniach).
+/// Preklad prepisu – úplne zadarmo, bez kľúča: Google Prekladač, pri výpadku Lingva Translate (open-source).
 enum Translator {
     static let languages: [(name: String, code: String)] = [
         ("Slovenčina", "sk"), ("Čeština", "cs"), ("English", "en"), ("Deutsch", "de"), ("Italiano", "it"),
@@ -22,15 +22,7 @@ enum Translator {
         return r.dominantLanguage?.rawValue
     }
 
-    static var deeplKey: String? {
-        get {
-            let k = UserDefaults.standard.string(forKey: "deeplKey")?.trimmingCharacters(in: .whitespacesAndNewlines)
-            return (k?.isEmpty ?? true) ? nil : k
-        }
-        set { UserDefaults.standard.set(newValue, forKey: "deeplKey") }
-    }
-
-    static var engineName: String { deeplKey == nil ? "Google Prekladač" : "DeepL" }
+    static let engineName = "Google Prekladač"
 
     /// Preloží texty (poradie zostane zachované). Volá progress 0…1 a completion na hlavnom vlákne.
     static func translate(_ texts: [String], to target: String,
@@ -39,8 +31,8 @@ enum Translator {
         var batches: [[Int]] = []
         var current: [Int] = []
         var chars = 0
-        let limit = deeplKey == nil ? 1500 : 20000
-        let maxItems = deeplKey == nil ? 200 : 50
+        let limit = 1500
+        let maxItems = 200
         for (i, t) in texts.enumerated() {
             if !current.isEmpty && (chars + t.count > limit || current.count >= maxItems) {
                 batches.append(current)
@@ -75,13 +67,12 @@ enum Translator {
     }
 
     private static func translateBatch(_ texts: [String], to target: String, completion: @escaping (Result<[String], Error>) -> Void) {
-        if let key = deeplKey { deepl(texts, to: target, key: key, completion: completion) }
-        else { google(texts, to: target, completion: completion) }
+        google(texts, to: target, attempt: 0, completion: completion)
     }
 
     // MARK: Google (bez kľúča)
 
-    private static func google(_ texts: [String], to target: String, completion: @escaping (Result<[String], Error>) -> Void) {
+    private static func google(_ texts: [String], to target: String, attempt: Int, completion: @escaping (Result<[String], Error>) -> Void) {
         let joined = texts.map { $0.replacingOccurrences(of: "\n", with: " ") }.joined(separator: "\n")
         googleRaw(joined, to: target) { r in
             switch r {
@@ -94,9 +85,42 @@ enum Translator {
                     oneByOne(texts, to: target, completion: completion)
                 }
             case .failure(let e):
-                completion(.failure(e))
+                if attempt < 2 {
+                    DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) { google(texts, to: target, attempt: attempt + 1, completion: completion) }
+                } else {
+                    // Záloha: Lingva Translate (bezplatný open-source prekladač).
+                    lingva(joined, to: target) { lr in
+                        switch lr {
+                        case .success(let out):
+                            let lines = out.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+                            completion(lines.count == texts.count ? .success(lines) : .failure(e))
+                        case .failure:
+                            completion(.failure(e))
+                        }
+                    }
+                }
             }
         }
+    }
+
+    private static let lingvaHosts = ["https://lingva.ml", "https://lingva.lunar.icu", "https://translate.plausibility.cloud"]
+
+    private static func lingva(_ text: String, to target: String, host: Int = 0, completion: @escaping (Result<String, Error>) -> Void) {
+        guard host < lingvaHosts.count else { completion(.failure(APIError.parse)); return }
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        guard let enc = text.addingPercentEncoding(withAllowedCharacters: allowed),
+              let url = URL(string: "\(lingvaHosts[host])/api/v1/auto/\(target)/\(enc)") else { completion(.failure(APIError.parse)); return }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 20
+        URLSession.shared.dataTask(with: req) { data, resp, _ in
+            if let d = data, (resp as? HTTPURLResponse)?.statusCode == 200,
+               let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any], let t = j["translation"] as? String {
+                completion(.success(t))
+            } else {
+                lingva(text, to: target, host: host + 1, completion: completion)
+            }
+        }.resume()
     }
 
     private static func oneByOne(_ texts: [String], to target: String, completion: @escaping (Result<[String], Error>) -> Void) {
@@ -128,31 +152,6 @@ enum Translator {
             }
             let out = segs.compactMap { ($0 as? [Any])?.first as? String }.joined()
             completion(.success(out))
-        }.resume()
-    }
-
-    // MARK: DeepL (s kľúčom)
-
-    private static func deepl(_ texts: [String], to target: String, key: String, completion: @escaping (Result<[String], Error>) -> Void) {
-        let host = key.hasSuffix(":fx") ? "https://api-free.deepl.com" : "https://api.deepl.com"
-        var req = URLRequest(url: URL(string: host + "/v2/translate")!)
-        req.httpMethod = "POST"
-        req.setValue("DeepL-Auth-Key \(key)", forHTTPHeaderField: "Authorization")
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        var t = target.uppercased()
-        if t == "EN" { t = "EN-GB" }
-        if t == "PT" { t = "PT-PT" }
-        req.httpBody = try? JSONSerialization.data(withJSONObject: ["text": texts, "target_lang": t])
-        URLSession.shared.dataTask(with: req) { data, resp, err in
-            if let e = err { completion(.failure(e)); return }
-            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            guard (200..<300).contains(code), let d = data,
-                  let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any],
-                  let arr = j["translations"] as? [[String: Any]] else {
-                completion(.failure(APIError.http(code, code == 403 ? "Neplatný DeepL kľúč" : "DeepL neodpovedal správne")))
-                return
-            }
-            completion(.success(arr.map { $0["text"] as? String ?? "" }))
         }.resume()
     }
 }

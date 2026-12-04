@@ -670,9 +670,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             AppDelegate.shared.route(u)
             return
         }
-        var c = URLComponents(string: "https://vimeo.com/search")!
-        c.queryItems = [URLQueryItem(name: "q", value: s)]
-        openBrowse(c.url!)
+        // Text → hľadanie vo vašej knižnici (vlastnej aj tímovej).
+        setMode(.library)
+        library.search(text: s)
     }
 
     // MARK: Panely

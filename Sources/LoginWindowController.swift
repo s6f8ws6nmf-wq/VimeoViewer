@@ -15,6 +15,8 @@ final class LoginWindowController: NSWindowController, WKScriptMessageHandler, W
     private var loginButton: NSButton!
     private var logoutButton: NSButton!
     private var helper: WKWebView!
+    private var formViews: [NSView] = []
+    private var titleLabel: NSTextField!
     private var helperReady = false
     private var pending: [() -> Void] = []
 
@@ -39,6 +41,7 @@ final class LoginWindowController: NSWindowController, WKScriptMessageHandler, W
 
     private func build() {
         let title = UI.label("Prihláste sa svojím Vimeo účtom", size: 15, weight: .semibold)
+        titleLabel = title
         emailField.placeholderString = "E-mail"
         passField.placeholderString = "Heslo"
         passField.target = self
@@ -51,7 +54,7 @@ final class LoginWindowController: NSWindowController, WKScriptMessageHandler, W
         let row = NSStackView(views: [loginButton, spinner, NSView()])
         row.orientation = .horizontal
 
-        logoutButton = UI.button("Odhlásiť sa", target: self, action: #selector(logout))
+        logoutButton = UI.button("Odhlásiť sa", symbol: "rectangle.portrait.and.arrow.right", target: self, action: #selector(logout))
         logoutButton.isHidden = true
         let accountRow = NSStackView(views: [accountLabel, NSView(), logoutButton])
         accountRow.orientation = .horizontal
@@ -63,7 +66,10 @@ final class LoginWindowController: NSWindowController, WKScriptMessageHandler, W
         let webkit = Bundle(identifier: "com.apple.WebKit")?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let version = UI.label("Safari \(WebKitFactory.safariVersion) · WebKit \(webkit)", size: 10, color: .tertiaryLabelColor)
 
-        let stack = UI.vstack([title, accountRow, emailField, passField, row, statusLabel, UI.separator(), hint, web, version],
+        let sep = UI.separator()
+        formViews = [emailField, passField, row, sep, hint, web]
+        for v in formViews { v.isHidden = true }
+        let stack = UI.vstack([title, accountRow, emailField, passField, row, statusLabel, sep, hint, web, version],
                               spacing: 9, insets: NSEdgeInsets(top: 20, left: 22, bottom: 16, right: 22))
         let root = NSView()
         root.addSubview(stack)
@@ -122,15 +128,23 @@ final class LoginWindowController: NSWindowController, WKScriptMessageHandler, W
     }
 
     private func setAccount(_ user: String?) {
-        if let u = user, !u.isEmpty {
+        let logged = !(user ?? "").isEmpty
+        if logged, let u = user {
+            titleLabel.stringValue = "Ste prihlásený do Vimea"
             accountLabel.stringValue = "✓ Prihlásený ako \(u)"
             accountLabel.textColor = .systemGreen
+            accountLabel.font = .systemFont(ofSize: 13, weight: .semibold)
             logoutButton.isHidden = false
         } else {
+            titleLabel.stringValue = "Prihláste sa svojím Vimeo účtom"
             accountLabel.stringValue = "Nie ste prihlásený."
             accountLabel.textColor = .secondaryLabelColor
+            accountLabel.font = .systemFont(ofSize: 12)
             logoutButton.isHidden = true
         }
+        // Prihlásený → žiadne polia na vypĺňanie, len stav a Odhlásiť. Pre iný účet sa najprv odhláste.
+        for v in formViews { v.isHidden = logged }
+        if !logged { window?.makeFirstResponder(emailField) } else { statusLabel.stringValue = "Ak sa chcete prihlásiť iným účtom, kliknite „Odhlásiť sa“." ; statusLabel.textColor = .secondaryLabelColor }
     }
 
     // MARK: Akcie
