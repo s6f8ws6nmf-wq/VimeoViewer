@@ -25,7 +25,7 @@ contextBridge.exposeInMainWorld('vv', {
   transferShow: file => inv('transfer-show', file),
   transfersClear: () => inv('transfers-clear'),
   uploadSubtitles: (ref, file, lang, kind, name) => inv('upload-subtitles', ref, file, lang, kind, name),
-  translate: (texts, target, key) => inv('translate', texts, target, key),
+  translate: (texts, target) => inv('translate', texts, target),
   settingsGet: () => inv('settings-get'),
   settingsSet: patch => inv('settings-set', patch),
   diag: () => inv('diag'),

@@ -58,7 +58,7 @@ $('tabVideo').onclick = () => setMode('video');
 $('btnBack').onclick = () => { if (mode === 'video') setMode('library'); else Library.up(); };
 $('btnHome').onclick = () => { setMode('library'); Library.goRoot(); };
 $('btnBrowse').onclick = () => vv.openBrowse('https://vimeo.com/');
-$('btnLogin').onclick = () => Account.login();
+$('btnLogin').onclick = () => Account.click();
 $('btnReload').onclick = () => { if (mode === 'library') Library.reload(); else if (Video.ref) Video.open({ ...Video.ref }, Player.time); };
 $('address').addEventListener('keydown', e => {
   if (e.key !== 'Enter') return;
@@ -108,19 +108,101 @@ $('modal').addEventListener('mousedown', e => { if (e.target.id === 'modal') Mod
 
 // ====================================================== Účet
 const Account = {
+  name: null,
+  setUser(name) {
+    this.name = name || null;
+    const b = $('btnLogin');
+    b.classList.toggle('on', !!this.name);
+    b.title = this.name ? `Prihlásený ako ${this.name}` : 'Prihlásiť sa do Vimea';
+  },
+  // Klik na ikonu osoby: prihlásený → len stav a Odhlásiť; inak prihlásenie.
+  async click() {
+    if (!this.name) { const me = await vv.api('GET', '/me?fields=name'); if (me.ok) this.setUser(me.json.name); }
+    if (!this.name) { this.login(); return; }
+    Modal.open(`<h2>Vimeo účet</h2><p class="ok" style="font-size:15px">✓ Prihlásený ako <b>${esc(this.name)}</b></p>
+      <p class="small">Ak sa chcete prihlásiť iným účtom, najprv sa odhláste.</p>
+      <div class="btns"><button id="aOut">Odhlásiť sa</button><button class="primary" id="mOk">Zavrieť</button></div>`);
+    $('mOk').onclick = () => Modal.close();
+    $('aOut').onclick = async () => { Modal.close(); await vv.logout(); this.setUser(null); toast('Odhlásené'); Library.reloadAll(); };
+  },
   async login() {
     const r = await vv.login();
-    if (r && r.ok) { toast('✓ Prihlásený ako ' + r.name); await vv.resetSession(); Library.reloadAll(); if (Video.ref) Comments.load(Video.ref); }
+    if (r && r.ok) { this.setUser(r.name); toast('✓ Prihlásený ako ' + r.name); await vv.resetSession(); Library.reloadAll(); if (Video.ref) Comments.load(Video.ref); }
   },
   async logout() {
     if (!await Modal.confirm('Odhlásiť sa?', 'Odhlásite sa z Vimea v tejto aplikácii.', 'Odhlásiť')) return;
-    await vv.logout(); Library.reloadAll();
+    await vv.logout(); this.setUser(null); Library.reloadAll();
   },
 };
 
 // ====================================================== Knižnica
 const ITEM_FIELDS = 'type,folder.uri,folder.name,folder.modified_time,video.uri,video.name,video.duration,video.created_time,video.modified_time,video.link,video.pictures.sizes,video.privacy.view';
 const VIDEO_FIELDS = 'uri,name,duration,created_time,modified_time,link,pictures.sizes,privacy.view';
+// Ťahanie dlaždíc na priečinky (mriežka aj strom).
+function dropTarget(el, can, target) {
+  el.addEventListener('dragover', e => { if (Library.dragRow && can()) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; el.classList.add('drop'); } });
+  el.addEventListener('dragleave', () => el.classList.remove('drop'));
+  el.addEventListener('drop', e => { el.classList.remove('drop'); if (!Library.dragRow || !can()) return; e.preventDefault(); e.stopPropagation(); const row = Library.dragRow; Library.dragRow = null; Library.move(row, target()); });
+}
+
+// Strom na výber cieľového priečinka (nahrávanie, presun).
+const FolderPicker = {
+  sel: null, exclude: null,
+  html(h = 240) { return `<div class="fp"><div class="small">Cieľ: <b id="fpPath"></b></div><div id="fpTree" class="scroll" style="height:${h}px"></div></div>`; },
+  init(initial, exclude) {
+    this.sel = initial; this.exclude = exclude;
+    for (const r of Library.roots) r.pick = r.pick || r.owner === initial.owner;
+    if (Library.roots.length === 1) Library.roots[0].pick = true;
+    this.render();
+  },
+  ask(title, ok, exclude) {
+    return new Promise(res => {
+      Modal.open(`<h2>${esc(title)}</h2><p class="small">Vyberte cieľový priečinok.</p>${this.html(300)}
+        <div class="btns"><button id="mNo">Zrušiť</button><button class="primary" id="mYes">${esc(ok)}</button></div>`);
+      this.init(Library.target, exclude);
+      $('mNo').onclick = () => { Modal.close(); res(null); };
+      $('mYes').onclick = () => { const t = this.sel; Modal.close(); res(t); };
+    });
+  },
+  render() {
+    const box = $('fpTree'); if (!box) return;
+    $('fpPath').textContent = this.sel.path;
+    box.innerHTML = '';
+    const add = (node, depth) => {
+      const excluded = this.exclude && Library.nodePath(node).some(p => p.folder === this.exclude);
+      const d = document.createElement('div');
+      d.className = 'tnode' + (node.owner === this.sel.owner && (node.folder || null) === (this.sel.folder || null) ? ' sel' : '') + (excluded ? ' dis' : '');
+      d.style.paddingLeft = (6 + depth * 14) + 'px';
+      const expandable = !node.children || node.children.length;
+      d.innerHTML = `<span class="tw">${expandable ? (node.pick ? '▾' : '▸') : ''}</span><span class="ti">${icon(node.icon, 15)}</span>${esc(node.title)}${node.loading ? ' …' : ''}`;
+      d.querySelector('.tw').onclick = async e => { e.stopPropagation(); node.pick = !node.pick; this.render(); if (node.pick && !node.children) { await Library.loadChildren(node); this.render(); } };
+      d.onclick = async () => {
+        if (excluded) return;
+        this.sel = { owner: node.owner, folder: node.folder, path: Library.nodePath(node).map(p => p.title).join(' › ') };
+        if (!node.pick) { node.pick = true; if (!node.children) { this.render(); await Library.loadChildren(node); } }
+        this.render();
+      };
+      box.appendChild(d);
+      if (node.pick && node.children) for (const c of node.children) add(c, depth + 1);
+    };
+    for (const r of Library.roots) { add(r, 0); if (r.pick && !r.children) Library.loadChildren(r).then(() => this.render()); }
+  },
+};
+
+const Prompt = {
+  ask(title, value = '', ok = 'OK', info = '') {
+    return new Promise(res => {
+      Modal.open(`<h2>${esc(title)}</h2>${info ? `<p class="small">${esc(info)}</p>` : ''}<input id="pIn" style="width:100%" value="${esc(value)}">
+        <div class="btns"><button id="mNo">Zrušiť</button><button class="primary" id="mYes">${esc(ok)}</button></div>`);
+      const i = $('pIn'); i.focus(); i.select();
+      const done = v => { Modal.close(); res(v); };
+      $('mNo').onclick = () => done(null);
+      $('mYes').onclick = () => done(i.value.trim() || null);
+      i.onkeydown = e => { if (e.key === 'Enter') done(i.value.trim() || null); if (e.key === 'Escape') done(null); };
+    });
+  },
+};
+
 const Library = {
   roots: [], stack: [], rows: [], next: null, nextItems: true, loading: false, req: 0, query: null, loaded: false,
   favorites: LS.get('favorites', []),
@@ -132,7 +214,8 @@ const Library = {
     this.loaded = true; this.roots = []; this.renderTree(); this.rows = []; this.renderGrid();
     this.status('Načítavam knižnicu…');
     const me = await vv.api('GET', '/me?fields=name,uri');
-    if (!me.ok) { this.status('Na zobrazenie knižnice sa prihláste do Vimea (ikona osoby hore vpravo).'); return; }
+    if (!me.ok) { Account.setUser(null); this.status('Na zobrazenie knižnice sa prihláste do Vimea (ikona osoby hore vpravo).'); return; }
+    Account.setUser(me.json.name);
     this.roots = [{ title: me.json.name || 'Moja knižnica', owner: '/me', folder: null, children: null, open: true, icon: 'library' }];
     const teams = await vv.api('GET', '/me/teams?per_page=50');
     const seen = new Set([me.json.uri]);
@@ -191,6 +274,7 @@ const Library = {
       d.title = node.title;
       d.querySelector('.tw').onclick = e => { e.stopPropagation(); node.open = !node.open; if (node.open) this.loadChildren(node); this.renderTree(); };
       d.onclick = () => { node.open = true; this.loadChildren(node); this.openNode(node); };
+      dropTarget(d, () => !(Library.dragRow && Library.dragRow.folder && Library.dragRow.uri === node.folder), () => ({ owner: node.owner, folder: node.folder, path: this.nodePath(node).map(p => p.title).join(' › ') }));
       d.oncontextmenu = async e => {
         e.preventDefault(); if (!node.folder) return;
         const fav = this.isFav(node.owner, node.folder);
@@ -243,8 +327,8 @@ const Library = {
     this.renderCrumbs(); this.renderTree();
     const id = ++this.req; this.rows = []; this.next = null; this.renderGrid(); this.status('Načítavam…');
     let path, items = true;
-    if (this.query) { path = `${this.owner}/videos?per_page=50&query=${encodeURIComponent(this.query)}&fields=${VIDEO_FIELDS}`; items = false; }
-    else if (cur.folder) path = `${cur.folder}/items?per_page=100&fields=${ITEM_FIELDS}`;
+    if (this.query) { await this.runSearch(this.query, id); return; }
+    if (cur.folder) path = `${cur.folder}/items?per_page=100&fields=${ITEM_FIELDS}`;
     else path = `${this.owner}/folders/root?per_page=100&fields=${ITEM_FIELDS}`;
     await this.fetch(path, id, items);
   },
@@ -273,6 +357,86 @@ const Library = {
     this.status(this.rows.length ? '' : (this.query ? 'Nič sa nenašlo.' : 'Prázdny priečinok.'));
   },
 
+  // Hľadanie: aktuálny priečinok, celá knižnica, vlastné videá + priečinky zo stromu podľa názvu.
+  async runSearch(q, id) {
+    const cur = this.stack[this.stack.length - 1], enc = encodeURIComponent(q), f = VIDEO_FIELDS;
+    const sources = [];
+    if (cur && cur.folder) sources.push(`${cur.folder}/videos?per_page=100&query=${enc}&fields=${f}`);
+    sources.push(`${this.owner}/videos?per_page=100&query=${enc}&fields=${f}`);
+    if (this.owner !== '/me') sources.push(`/me/videos?per_page=100&query=${enc}&fields=${f}`);
+    const norm = x => (x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const needle = norm(q), seen = new Set(), videos = [], errors = [];
+    this.loading = true;
+    for (const src of sources) {
+      const r = await vv.api('GET', src);
+      if (id !== this.req) return;
+      if (!r.ok) { errors.push(r.error); log('Hľadanie', `${src} → ${r.error}`); continue; }
+      for (const d of r.json.data || []) { const v = this.parse(d); if (v && !seen.has(v.ref.id)) { seen.add(v.ref.id); videos.push(v); } }
+    }
+    const folders = [], seenF = new Set();
+    const walk = n => { if (n.folder && norm(n.title).includes(needle) && !seenF.has(n.folder)) { seenF.add(n.folder); folders.push({ folder: true, uri: n.folder, name: n.title, owner: n.owner }); } (n.children || []).forEach(walk); };
+    this.roots.forEach(walk);
+    this.loading = false;
+    this.rows = folders.concat(videos); this.next = null;
+    this.renderGrid();
+    this.status(this.rows.length ? '' : (errors.length === sources.length ? 'Vyhľadávanie zlyhalo. ' + (errors[0] || '') : `Nič sa nenašlo pre „${q}“.`));
+  },
+
+  get target() { const cur = this.stack[this.stack.length - 1]; return { owner: this.owner, folder: cur ? cur.folder : null, path: this.stack.map(l => l.title).join(' › ') }; },
+
+  invalidate(...uris) {
+    const walk = n => { if (uris.includes(n.folder)) { n.children = null; if (n.open) this.loadChildren(n); } (n.children || []).forEach(walk); };
+    this.roots.forEach(walk); this.renderTree();
+  },
+
+  // Presun videa alebo priečinka do cieľa {owner, folder, path}.
+  async move(row, t) {
+    const cur = this.stack[this.stack.length - 1];
+    let r;
+    if (row.folder) {
+      if (t.folder === row.uri) return;
+      r = await vv.api('PATCH', row.uri, { parent_folder_uri: t.folder || null });
+    } else if (t.folder) {
+      r = await vv.api('PUT', `${t.folder}/videos/${row.ref.id}`);
+    } else {
+      const info = await vv.api('GET', `/videos/${row.ref.id}?fields=parent_folder.uri`);
+      const parent = (info.ok && info.json.parent_folder && info.json.parent_folder.uri) || (cur && cur.folder);
+      r = parent ? await vv.api('DELETE', `${parent}/videos/${row.ref.id}`) : { ok: true };
+    }
+    if (!r.ok) { log('Knižnica', 'presun → ' + r.error); Modal.alert('Presun sa nepodaril', r.error + '\n\nVideá a priečinky sa dajú presúvať len v rámci tej istej knižnice (vlastnej alebo tímovej) a musíte mať na to oprávnenie.'); return; }
+    if (!this.query && (t.folder || null) !== ((cur && cur.folder) || null)) { this.rows = this.rows.filter(x => x !== row); this.renderGrid(); }
+    this.invalidate(t.folder, cur && cur.folder, row.folder ? row.uri : undefined);
+    toast(`✓ ${row.folder ? 'Priečinok' : 'Video'} presunuté do: ${t.path}`);
+  },
+
+  async moveDialog(row) {
+    const t = await FolderPicker.ask(row.folder ? `Presunúť priečinok „${row.name}“` : `Presunúť video „${row.name}“`, 'Presunúť', row.folder ? row.uri : null);
+    if (t) this.move(row, t);
+  },
+
+  async rename(row) {
+    const name = await Prompt.ask('Premenovať', row.name, 'Premenovať');
+    if (!name || name === row.name) return;
+    const r = await vv.api('PATCH', row.folder ? row.uri : `/videos/${row.ref.id}`, { name });
+    if (!r.ok) { Modal.alert('Premenovanie sa nepodarilo', r.error); return; }
+    row.name = name; this.renderGrid();
+    if (row.folder) this.invalidate((this.stack[this.stack.length - 1] || {}).folder);
+  },
+
+  async newFolder() {
+    if (!this.roots.length) { Account.login(); return; }
+    const t = this.target;
+    const name = await Prompt.ask('Nový priečinok', '', 'Vytvoriť', `Vytvorí sa v: ${t.path}`);
+    if (!name) return;
+    const body = { name }; if (t.folder) body.parent_folder_uri = t.folder;
+    const r = await vv.api('POST', `${t.owner}/projects`, body);
+    if (!r.ok) { Modal.alert('Priečinok sa nepodarilo vytvoriť', r.error); return; }
+    toast(`✓ Priečinok „${name}“ vytvorený`);
+    this.invalidate(t.folder);
+    if (!t.folder) { const root = this.roots.find(x => x.owner === t.owner); if (root) { root.children = null; this.loadChildren(root); } }
+    this.load();
+  },
+
   parse(v) {
     let ref = v.link ? videoRefFromURL(v.link) : null;
     if (!ref && v.uri) { const id = v.uri.split('/').pop(); if (/^\d+$/.test(id)) ref = { id, hash: null }; }
@@ -291,14 +455,20 @@ const Library = {
     const priv = { anybody: 'Verejné', unlisted: 'Nezverejnené', nobody: 'Súkromné', password: 'Súkromné', disable: 'Súkromné', users: 'Súkromné', contacts: 'Súkromné', team: 'Súkromné' };
     this.rows.forEach(row => {
       const c = document.createElement('div'); c.className = 'card';
+      c.draggable = true;
+      c.addEventListener('dragstart', e => { Library.dragRow = row; e.dataTransfer.setData('text/vv-row', '1'); e.dataTransfer.effectAllowed = 'move'; c.classList.add('dragging'); });
+      c.addEventListener('dragend', () => { Library.dragRow = null; c.classList.remove('dragging'); });
       if (row.folder) {
+        dropTarget(c, () => row !== Library.dragRow, () => ({ owner: this.owner, folder: row.uri, path: [...this.stack.map(l => l.title), row.name].join(' › ') }));
         const fav = this.isFav(this.owner, row.uri);
         c.innerHTML = `<div class="thumb folder">${icon('folder', 54)}</div><div class="t">${esc(row.name)}</div><div class="m">${fav ? '★ ' : ''}Priečinok${row.date ? ' · ' + df(row.date) : ''}</div>`;
         c.onclick = () => { this.stack.push({ title: row.name, owner: this.owner, folder: row.uri }); this.query = null; $('libSearch').value = ''; this.load(); };
         c.oncontextmenu = async e => {
           e.preventDefault();
-          const id = await vv.menu([{ id: 'open', label: 'Otvoriť' }, { id: 'fav', label: fav ? 'Odobrať z obľúbených' : 'Pridať medzi obľúbené' }]);
+          const id = await vv.menu([{ id: 'open', label: 'Otvoriť' }, { id: 'fav', label: fav ? 'Odobrať z obľúbených' : 'Pridať medzi obľúbené' }, '-', { id: 'move', label: 'Presunúť do priečinka…' }, { id: 'ren', label: 'Premenovať…' }]);
           if (id === 'open') c.onclick();
+          if (id === 'move') this.moveDialog(row);
+          if (id === 'ren') this.rename(row);
           if (id === 'fav') this.toggleFav(this.owner, [...this.stack, { title: row.name, owner: this.owner, folder: row.uri }]);
         };
       } else {
@@ -307,8 +477,10 @@ const Library = {
         c.onclick = () => Video.open(row.ref);
         c.oncontextmenu = async e => {
           e.preventDefault();
-          const id = await vv.menu([{ id: 'open', label: 'Otvoriť' }, { id: 'dl', label: 'Stiahnuť…' }, { id: 'copy', label: 'Kopírovať odkaz' }]);
+          const id = await vv.menu([{ id: 'open', label: 'Otvoriť' }, { id: 'dl', label: 'Stiahnuť…' }, { id: 'copy', label: 'Kopírovať odkaz' }, '-', { id: 'move', label: 'Presunúť do priečinka…' }, { id: 'ren', label: 'Premenovať…' }]);
           if (id === 'open') Video.open(row.ref);
+          if (id === 'move') this.moveDialog(row);
+          if (id === 'ren') this.rename(row);
           if (id === 'dl') Share.download(row.ref, row.name);
           if (id === 'copy') { vv.copy(pageURL(row.ref)); toast('✓ Odkaz skopírovaný'); }
         };
@@ -317,11 +489,27 @@ const Library = {
     });
   },
 
+  // Nahratie: výber súborov → názov každého videa + priečinok, kam sa nahrá.
   async upload() {
-    const files = await vv.chooseFiles({ multiple: true, title: 'Vyberte videá na nahratie', filters: [{ name: 'Videá', extensions: ['mp4', 'mov', 'm4v', 'avi', 'mkv', 'mxf', 'webm', 'wmv'] }] });
-    const cur = this.stack[this.stack.length - 1];
-    for (const f of files) vv.upload({ kind: 'upload', file: f, owner: this.owner, folder: cur && cur.folder });
-    if (files.length) Transfers.show();
+    const files = await vv.chooseFiles({ multiple: true, title: 'Vyberte video (alebo viac videí) na nahratie', filters: [{ name: 'Videá', extensions: ['mp4', 'mov', 'm4v', 'avi', 'mkv', 'mxf', 'webm', 'wmv'] }] });
+    if (!files.length) return;
+    const base = f => f.split(/[\\/]/).pop();
+    Modal.open(`<h2>${files.length === 1 ? 'Nahrať video na Vimeo' : `Nahrať ${files.length} videí na Vimeo`}</h2>
+      <h3>${files.length === 1 ? 'Názov videa' : 'Názvy videí'}</h3>
+      <div class="upnames">${files.map((f, i) => `<div class="small">${esc(base(f))}</div><input class="upname" data-i="${i}" value="${esc(base(f).replace(/\.[^.]+$/, ''))}" placeholder="Názov videa">`).join('')}</div>
+      <h3>Kam nahrať (priečinok)</h3>${FolderPicker.html(230)}
+      <div class="btns"><button id="mNo">Zrušiť</button><button class="primary" id="mYes">Nahrať</button></div>`);
+    FolderPicker.init(this.target, null);
+    const first = document.querySelector('.upname'); if (first) { first.focus(); first.select(); }
+    $('mNo').onclick = () => Modal.close();
+    $('mYes').onclick = () => {
+      const t = FolderPicker.sel;
+      const names = [...document.querySelectorAll('.upname')].map(x => x.value.trim());
+      Modal.close();
+      files.forEach((f, i) => vv.upload({ kind: 'upload', file: f, owner: t.owner, folder: t.folder, name: names[i] }));
+      Transfers.show();
+      toast(`Nahrávam do: ${t.path}`);
+    };
   },
 };
 $('grid').addEventListener('scroll', e => {
@@ -330,7 +518,9 @@ $('grid').addEventListener('scroll', e => {
     const n = Library.next; Library.next = null; Library.fetch(n, Library.req, Library.nextItems);
   }
 });
-$('libSearch').addEventListener('keydown', e => { if (e.key === 'Enter') Library.search(e.target.value.trim()); });
+$('libSearch').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(Library.searchT); Library.search(e.target.value.trim()); } });
+$('libSearch').addEventListener('input', e => { clearTimeout(Library.searchT); const v = e.target.value.trim(); Library.searchT = setTimeout(() => { if ((v || null) !== Library.query) Library.search(v); }, 450); });
+$('btnNewFolder').onclick = () => Library.newFolder();
 $('libRefresh').onclick = () => Library.reload();
 $('btnUpload').onclick = () => Library.upload();
 $('btnStar').onclick = () => Library.toggleFav(Library.owner, Library.stack);
@@ -571,12 +761,12 @@ const Transcript = {
     if (!this.cues.length) this.show(this.original, 'Prekladám… 0 %');
     $('tStatus').textContent = 'Prekladám… 0 %';
     const s = await vv.settingsGet();
-    const r = await vv.translate(this.original.map(c => c.text), code, s.deeplKey || '');
+    const r = await vv.translate(this.original.map(c => c.text), code);
     if (id !== this.trReq) return;
     if (!r.ok) { $('tLang').value = ''; this.show(this.original, 'Preklad zlyhal – zobrazený originál'); return; }
     const t = this.original.map((c, i) => ({ ...c, text: r.texts[i] }));
     this.translations[code] = t;
-    this.show(t, s.deeplKey ? 'Preklad (DeepL)' : 'Preklad (Google)');
+    this.show(t, 'Preklad (Google)');
   },
   msg(s) { $('tList').innerHTML = `<div class="status">${esc(s)}</div>`; $('tStatus').textContent = ''; },
   show(cues, note) {
@@ -669,11 +859,6 @@ const AITranscript = {
   setGo(done) { $('aiGo').innerHTML = icon('sparkles', 16) + (done ? 'Prepísať znova' : 'Vytvoriť AI prepis'); },
   async go() {
     if (!this.ref || this.running) return;
-    const s = await vv.settingsGet();
-    if (!s.groqKey) {
-      if (await Modal.confirm('Chýba Groq API kľúč', 'AI prepis používa službu Groq. Kľúč je zadarmo a vytvoríte ho za 2 minúty – pozrite si podrobný návod krok za krokom.', 'Zobraziť návod')) Help.show('groq');
-      return;
-    }
     const lang = $('aiSpeech').value; LS.set('aiSpeechLang', lang);
     const ref = this.ref;
     this.running = true; $('aiGo').disabled = true; $('aiBar').classList.remove('hidden'); $('aiBar').value = 0;
@@ -701,7 +886,7 @@ const AITranscript = {
     if (!this.cues.length) this.show(this.original, 'Prekladám…');
     $('aiStatus').textContent = 'Prekladám…';
     const s = await vv.settingsGet();
-    const r = await vv.translate(this.original.map(c => c.text), code, s.deeplKey || '');
+    const r = await vv.translate(this.original.map(c => c.text), code);
     if (id !== this.trReq) return;
     if (!r.ok) { $('aiLang').value = ''; this.show(this.original, 'Preklad zlyhal – zobrazený originál'); return; }
     const t = this.original.map((c, i) => ({ ...c, text: r.texts[i] }));
@@ -807,11 +992,6 @@ const Summary = {
   msg(s) { $('sBody').innerHTML = `<div class="status">${esc(s)}</div>`; },
   async go() {
     if (!this.ref || this.running) return;
-    const s = await vv.settingsGet();
-    if (!s.groqKey) {
-      if (await Modal.confirm('Chýba Groq API kľúč', 'AI zhrnutie používa bezplatný Groq API kľúč (rovnaký ako AI prepis). Vytvoríte ho za 2 minúty – pozrite si podrobný návod krok za krokom.', 'Zobraziť návod')) Help.show('groq');
-      return;
-    }
     let cues = AITranscript.original, source = 'AI prepisu';
     if (!cues.length) { cues = Transcript.original.length ? Transcript.original : Transcript.cues; source = 'automatického prepisu'; }
     if (!cues.length) { this.msg('Zatiaľ nie je k dispozícii žiadny prepis. Počkajte, kým sa načíta automatický prepis, alebo v karte „AI prepis“ vytvorte AI prepis – potom kliknite „Zhrnúť video“.'); return; }
@@ -1176,17 +1356,32 @@ const Settings = {
       <button id="setDefault">Nastaviť ako predvolený prehliadač…</button>
       <p class="small">Otvorí sa Nastavenia Windows → Predvolené aplikácie → Vimeo Viewer. Pri „HTTP“ a „HTTPS“ zvoľte Vimeo Viewer.</p>
       <h3>Preklad prepisu</h3>
-      <p>Predvolene prekladá Google Prekladač. Pre kvalitnejší preklad zadajte kľúč DeepL (bezplatný účet na deepl.com/pro-api).</p>
-      <div class="field"><span>DeepL kľúč:</span><input id="deeplKey" type="password" value="${esc(s.deeplKey || '')}"></div>
-      <h3>AI prepis (Groq)</h3>
-      <p>Karta „AI prepis“ prepíše zvuk videa službou Groq (Whisper) aj s presnými časmi. Kľúč je zadarmo: console.groq.com → API Keys → Create API Key.</p>
-      <div class="field"><span>Groq kľúč:</span><input id="groqKey" type="password" placeholder="gsk_…" value="${esc(s.groqKey || '')}"></div>
-      <button id="groqGet">Získať kľúč na console.groq.com</button> <button id="groqHelp">Návod krok za krokom</button>
-      <div class="btns"><button class="primary" id="setSave">Uložiť a zavrieť</button></div>`);
+      <p>Preklad je úplne zadarmo a bez nastavovania – Google Prekladač, pri výpadku open-source Lingva Translate.</p>
+      <h3>AI prepis a AI zhrnutie (Groq)</h3>
+      <p>Aplikácia má zabudovaný kľúč, takže AI funguje hneď. Vlastný kľúč (zadarmo na console.groq.com) zadajte len ak chcete používať svoj účet. <a class="ext" id="groqHelp">Návod krok za krokom</a></p>
+      <div id="groqBox"></div>
+      <div class="btns"><button class="primary" id="mOk">Zavrieť</button></div>`);
     $('setDefault').onclick = () => vv.makeDefaultBrowser();
-    $('groqGet').onclick = () => vv.openExternal('https://console.groq.com/keys');
     $('groqHelp').onclick = () => Help.show('groq');
-    $('setSave').onclick = async () => { await vv.settingsSet({ deeplKey: $('deeplKey').value.trim(), groqKey: $('groqKey').value.trim() }); Modal.close(); };
+    $('mOk').onclick = () => Modal.close();
+    const box = $('groqBox');
+    const view = cur => {
+      box.innerHTML = cur
+        ? `<div class="saved"><span class="ok">✓ Používa sa váš kľúč (…${esc(cur.slice(-4))})</span><div class="spacer"></div><button id="gEdit">Zmeniť…</button><button id="gDel">Odstrániť</button></div>`
+        : `<div class="saved"><span class="ok">✓ Používa sa zabudovaný kľúč aplikácie – netreba nič nastavovať.</span><div class="spacer"></div><button id="gEdit">Použiť vlastný kľúč…</button></div>`;
+      $('gEdit').onclick = () => edit();
+      if ($('gDel')) $('gDel').onclick = async () => { await vv.settingsSet({ groqKey: '' }); view(''); toast('Používa sa zabudovaný kľúč'); };
+    };
+    const edit = () => {
+      box.innerHTML = `<div class="saved"><input id="groqKey" type="password" placeholder="gsk_…" style="flex:1"><button class="primary" id="gSave">Uložiť</button><button id="gCancel">Zrušiť</button><button id="groqGet">Získať kľúč</button></div>`;
+      $('groqKey').focus();
+      const save = async () => { const v = $('groqKey').value.trim(); if (!v) return; await vv.settingsSet({ groqKey: v }); view(v); toast('✓ Kľúč uložený'); };
+      $('gSave').onclick = save;
+      $('groqKey').onkeydown = e => { if (e.key === 'Enter') save(); };
+      $('gCancel').onclick = () => view(s.groqKey || '');
+      $('groqGet').onclick = () => vv.openExternal('https://console.groq.com/keys');
+    };
+    view(s.groqKey || '');
   },
 };
 
@@ -1202,24 +1397,24 @@ const Help = {
       ]) +
       sec('Úvod', ['Hore prepínate Knižnica (Ctrl+1) a Video (Ctrl+2). 🌐 otvorí web vimeo.com, ⌂ sa vráti na úvodnú obrazovku knižnice.', 'Do adresného riadku vložte odkaz na Vimeo, číslo videa alebo hľadaný výraz.']) +
       sec('Prihlásenie', ['Ikona 👤 hore vpravo otvorí prihlásenie do Vimea (aj cez Google/Apple). Po prihlásení sa okno samo zavrie.', 'Prihlásenie je potrebné pre knižnicu, komentáre, nahrávanie a sťahovanie.']) +
-      sec('Knižnica', ['Vľavo je strom priečinkov – ▸ rozbalí podpriečinky, kliknutím priečinok otvoríte.', 'Vpravo je mriežka: priečinky, potom videá. Cesta hore slúži na návrat, ‹ ide o úroveň vyššie.', 'Obľúbené: ☆ pri ceste alebo pravý klik na priečinok. Obľúbené sú navrchu bočného panela.', 'Pravý klik na video: Otvoriť, Stiahnuť, Kopírovať odkaz. „Nahrať video…“ (Ctrl+U) nahrá videá do otvoreného priečinka.']) +
+      sec('Knižnica', ['Vľavo je strom priečinkov – ▸ rozbalí podpriečinky, kliknutím priečinok otvoríte.', 'Presun: chyťte dlaždicu videa alebo priečinka a pustite ju na priečinok v mriežke alebo v strome. Alebo pravý klik → „Presunúť do priečinka…“. Pravý klik → „Premenovať…“. Tlačidlo „Nový priečinok“ vytvorí priečinok v otvorenom mieste.', 'Nahratie: „Nahrať video…“ → vyberte súbory → zadajte názov každého videa a vyberte priečinok, kam sa nahrá.', 'Hľadanie (pole hore alebo adresný riadok) nájde videá aj priečinky už počas písania.', 'Vpravo je mriežka: priečinky, potom videá. Cesta hore slúži na návrat, ‹ ide o úroveň vyššie.', 'Obľúbené: ☆ pri ceste alebo pravý klik na priečinok. Obľúbené sú navrchu bočného panela.', 'Pravý klik na video: Otvoriť, Stiahnuť, Kopírovať odkaz. „Nahrať video…“ (Ctrl+U) nahrá videá do otvoreného priečinka.']) +
       sec('Video a ovládanie', ['Ovládanie je v lište pod videom: prehrať/pauza (Ctrl+Enter), ±10 s, čas, časová os, hlasitosť, rýchlosť, titulky (CC), kvalita, obraz v obraze, celá obrazovka.', 'Bodky na časovej osi sú komentáre – oranžové od kolaborátorov, modré s časom v texte. Prejdite myšou pre text, kliknite pre skok.']) +
       sec('Prepis', ['Prepis sa načíta automaticky. Kliknutím na vetu pretočíte video, aktuálna veta sa zvýrazňuje.', '„Jazyk“: originál alebo preklad (slovenčina, čeština, angličtina…). Voľbu si aplikácia pamätá.', 'Menu ⋯: kopírovať, uložiť .txt / .srt, nahrať vlastné titulky na Vimeo. Hľadanie: Ctrl+F.']) +
       sec('AI prepis – ako sa pripojiť ku Groq (API kľúč)', [
-        'AI prepis aj AI zhrnutie používajú službu <b>Groq</b>. Potrebujete vlastný <b>API kľúč</b> – je <b>zadarmo</b>, bez platobnej karty. Stačí ho vytvoriť raz, trvá to asi 2 minúty.',
+        'AI prepis aj AI zhrnutie používajú službu <b>Groq</b>. Aplikácia má <b>zabudovaný kľúč</b>, takže všetko funguje hneď. Vlastný <b>API kľúč</b> (zadarmo, bez platobnej karty) potrebujete len ak chcete používať svoj účet alebo zabudovaný kľúč narazí na limit.',
         '<b>1. Otvorte Groq:</b> <a class="ext" data-url="https://console.groq.com/keys">console.groq.com/keys</a> (alebo tlačidlo „Získať kľúč“ v ☰ → Nastavenia).',
         '<b>2. Prihláste sa / zaregistrujte:</b> kliknite <b>Sign in</b> (alebo <b>Sign up</b>) a zvoľte <b>Continue with Google</b>, GitHub alebo e-mail. Pri e-maile vám príde prihlasovací odkaz/kód – otvorte ho.',
         '<b>3. API Keys:</b> po prihlásení otvorte v ľavom menu <b>API Keys</b> (adresa console.groq.com/keys).',
         '<b>4. Vytvorte kľúč:</b> kliknite <b>Create API Key</b>, ako názov napíšte napr. <i>Vimeo Viewer</i> a potvrďte <b>Submit</b>.',
         '<b>5. Skopírujte kľúč:</b> zobrazí sa dlhý text začínajúci <code>gsk_</code>. Kliknite na ikonu kopírovania (alebo ho označte a Ctrl+C). <b>Groq ho ukáže iba raz</b> – ak ho stratíte, jednoducho vytvorte nový.',
-        '<b>6. Vložte kľúč do aplikácie:</b> ☰ (vpravo hore) → <b>Nastavenia</b> → pole <b>Groq kľúč</b> → kliknite doň a vložte <b>Ctrl+V</b> → <b>Uložiť a zavrieť</b>.',
+        '<b>6. Vložte kľúč do aplikácie:</b> ☰ (vpravo hore) → <b>Nastavenia</b> → <b>Použiť vlastný kľúč…</b> → vložte <b>Ctrl+V</b> → <b>Uložiť</b>. Uložený kľúč sa potom ukáže len ako „✓ Používa sa váš kľúč“ s tlačidlami Zmeniť / Odstrániť.',
         '<b>7. Hotovo:</b> otvorte video → panel Prepis → karta <b>AI prepis</b> → zvoľte jazyk reči (alebo automaticky) → <b>Vytvoriť AI prepis</b>. Potom môžete v karte <b>AI zhrnutie</b> kliknúť <b>Zhrnúť video</b>.',
         '<b>Limity:</b> bezplatný účet má limit na množstvo zvuku a textu za hodinu/deň. Pri jeho dosiahnutí aplikácia chvíľu počká a pokračuje sama; pri veľmi dlhých videách to môže trvať dlhšie.',
         '<b>Problémy:</b> „Neplatný Groq API kľúč“ – kľúč je zle skopírovaný (chýba časť alebo je navyše medzera), vytvorte nový a vložte ho znova. „Súbor videa nie je dostupný“ – musíte byť prihlásený a mať k videu prístup (vlastník/tím alebo povolené sťahovanie).',
         '<b>Súkromie:</b> na prepis sa zvuk videa posiela službe Groq. Kľúč je uložený iba vo vašom počítači.',
       ], 'groq') +
       sec('AI zhrnutie', ['Nad prepisom je prepínač: Automatický (titulky z Vimea) | AI prepis (Groq Whisper) | AI zhrnutie.', 'Karta „AI zhrnutie“ → „Zhrnúť video“: AI (Groq Llama) napíše zhrnutie, kľúčové momenty s časmi, kapitoly a postavy/témy. Použije AI prepis, ak existuje, inak automatický prepis. Časy sú klikateľné.', 'Hotové zhrnutie sa uloží; menu ⋯: kopírovať, uložiť .txt, zmazať. Potrebný je ten istý bezplatný Groq kľúč ako pre AI prepis.']) +
-      sec('AI prepis (Groq)', ['Karta „AI prepis“: zvoľte jazyk reči (alebo automaticky) a kliknite „Vytvoriť AI prepis“. Zvuk videa prepíše umelá inteligencia Groq (Whisper) aj s presnými časmi.', 'Hotový prepis sa uloží – pri ďalšom otvorení videa sa zobrazí hneď. Funguje klik na vetu, hľadanie, preklad, export a nahratie ako titulky na Vimeo (menu ⋯).', 'Potrebný je bezplatný Groq kľúč – postup je vyššie v časti „Ako sa pripojiť ku Groq“ – a prístup k súboru videa.']) +
+      sec('AI prepis (Groq)', ['Karta „AI prepis“: zvoľte jazyk reči (alebo automaticky) a kliknite „Vytvoriť AI prepis“. Zvuk videa prepíše umelá inteligencia Groq (Whisper) aj s presnými časmi.', 'Hotový prepis sa uloží – pri ďalšom otvorení videa sa zobrazí hneď. Funguje klik na vetu, hľadanie, preklad, export a nahratie ako titulky na Vimeo (menu ⋯).', 'Aplikácia má zabudovaný Groq kľúč – funguje hneď. Vlastný kľúč je voliteľný (postup vyššie). Potrebný je prístup k súboru videa.']) +
       sec('Komentáre', ['Časový kód v hlavičke panelu Komentáre ukazuje aktuálny čas videa – kliknutím naň sa video zastaví a pridáte komentár presne k tomuto miestu.', 'Kliknite do poľa komentára – video sa zastaví a zaznamená sa čas (štítok ⏱). Napíšte text a stlačte Pridať alebo Enter. Rovnako Ctrl+K.', 'Pod komentárom: Odpovedať, Upraviť, Zmazať (vlastné komentáre alebo všetky, ak ste vlastník videa).']) +
       sec('Zdieľanie a menu Video', ['Review link: odkaz, cez ktorý môžu ostatní pozerať a komentovať (kopírovať, e-mail, otvoriť).', 'Menu „Video ▾“: Nahradiť video novým súborom (nová verzia – odkaz aj komentáre ostanú), Stiahnuť, Nahrať titulky, Otvoriť na vimeo.com.', 'Lišta: kopírovať odkaz (aj od aktuálneho času), embed kód, QR kód, sociálne siete.']) +
       sec('Odkazy z iných aplikácií', ['Menu ☰ → Nastavenia → „Nastaviť ako predvolený prehliadač“. Vimeo odkazy sa potom otvoria tu, ostatné vo vašom prehliadači.']) +

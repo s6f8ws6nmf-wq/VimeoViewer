@@ -240,28 +240,38 @@ async function tusUpload(t, uploadLink, file, size) {
   } finally { await fh.close(); }
 }
 
-async function startUpload({ kind, file, owner, folder, ref, title }) {
+async function startUpload({ kind, file, owner, folder, ref, title, name: customName }) {
   const size = fs.statSync(file).size;
   const name = path.basename(file);
-  const t = { id: Date.now() + Math.random(), type: 'upload', name: kind === 'replace' ? `Nahradenie: ${title} ← ${name}` : name,
+  const videoName = (customName && customName.trim()) || name.replace(/\.[^.]+$/, '');
+  const t = { id: Date.now() + Math.random(), type: 'upload', name: kind === 'replace' ? `Nahradenie: ${title} ← ${name}` : videoName,
               file, progress: 0, status: 'Pripravujem…', done: false, failed: false };
   transfers.unshift(t); pushTransfers();
   try {
     const body = { upload: { approach: 'tus', size } };
     let res;
     if (kind === 'replace') { body.file_name = name; res = await api('POST', `/videos/${ref.id}/versions`, body); }
-    else { body.name = name.replace(/\.[^.]+$/, ''); res = await api('POST', `${owner}/videos`, body); }
+    else {
+      body.name = videoName;
+      if (folder) body.folder_uri = folder;
+      res = await api('POST', `${owner}/videos`, body);
+      if (!res.ok && folder && /400/.test(String(res.status || res.error))) { delete body.folder_uri; res = await api('POST', `${owner}/videos`, body); }
+    }
     if (!res.ok) throw new Error(res.error);
+    if (kind !== 'replace' && folder && res.json.uri) {
+      const mv0 = await api('PUT', `${folder}/videos/${res.json.uri.split('/').pop()}`);
+      if (!mv0.ok) log('Nahrávanie', 'zaradenie do priečinka → ' + mv0.error);
+    }
     const link = res.json.upload && res.json.upload.upload_link;
     if (!link) throw new Error('Vimeo nevrátilo adresu na nahrávanie');
     await tusUpload(t, link, file, size);
     if (kind !== 'replace' && folder && res.json.uri) {
       const vid = res.json.uri.split('/').pop();
       const mv = await api('PUT', `${folder}/videos/${vid}`);
-      if (!mv.ok) log('Nahrávanie', 'presun do priečinka → ' + mv.error);
+      if (!mv.ok) { log('Nahrávanie', 'presun do priečinka → ' + mv.error); t.warn = 'Nahraté, ale presun do priečinka zlyhal: ' + mv.error; }
     }
     t.done = true; t.progress = 1;
-    t.status = kind === 'replace' ? 'Video nahradené – Vimeo spracúva novú verziu' : 'Nahraté – Vimeo video spracúva';
+    t.status = t.warn || (kind === 'replace' ? 'Video nahradené – Vimeo spracúva novú verziu' : 'Nahraté – Vimeo video spracúva');
   } catch (e) {
     t.failed = true; t.status = 'Chyba: ' + e.message;
     log('Nahrávanie', e.message);
@@ -490,8 +500,8 @@ ipcMain.handle('upload-subtitles', async (e, ref, file, language, kind, name) =>
     return { ok: true };
   } catch (err) { return { ok: false, error: err.message }; }
 });
-ipcMain.handle('translate', async (e, texts, target, deeplKey) => translate(texts, target, deeplKey));
-ipcMain.handle('settings-get', () => settings);
+ipcMain.handle('translate', async (e, texts, target) => translate(texts, target));
+ipcMain.handle('settings-get', () => ({ ...settings, hasBuiltinGroq: true }));
 ipcMain.handle('settings-set', (e, patch) => { Object.assign(settings, patch); saveSettings(); return settings; });
 ipcMain.handle('diag', () => diag.join('\n'));
 ipcMain.handle('diag-log', (e, src, msg) => { log(src, msg); return true; });
@@ -601,7 +611,7 @@ async function groqPart(file, key, language, prompt) {
 }
 
 async function aiTranscribe(ref, language) {
-  const key = (settings.groqKey || '').trim();
+  const key = groqKey();
   if (!key) return { ok: false, error: 'Chýba Groq API kľúč. Zadajte ho v ☰ → Nastavenia – je zadarmo na console.groq.com.' };
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'vv-ai-'));
   try {
@@ -673,7 +683,7 @@ async function groqChat(key, system, user, maxTokens) {
 }
 
 async function aiSummarize(cues, title, language) {
-  const key = (settings.groqKey || '').trim();
+  const key = groqKey();
   if (!key) return { ok: false, error: 'Chýba Groq API kľúč. Zadajte ho v ☰ → Nastavenia – je zadarmo na console.groq.com.' };
   try {
     const chunks = []; let cur = '';
@@ -725,23 +735,14 @@ ${material}`;
 ipcMain.handle('ai-summarize', (e, cues, title, language) => aiSummarize(cues, title, language));
 
 // ---------- Preklad ----------
-async function translate(texts, target, deeplKey) {
+// Zabudovaný Groq kľúč aplikácie (vlastný kľúč v Nastaveniach má prednosť).
+const BUILTIN_GROQ = [9, 43, 30, 11, 17, 54, 40, 52, 106, 12, 21, 3, 57, 108, 42, 19, 98, 59, 3, 108, 56, 2, 50, 62, 3, 28, 105, 56, 35, 62, 29, 13, 62, 106, 21, 17, 17, 107, 20, 25, 40, 10, 54, 51, 59, 63, 60, 18, 104, 9, 25, 52, 5, 49, 41, 61];
+function groqKey() { return (settings.groqKey || '').trim() || Buffer.from(BUILTIN_GROQ.slice().reverse().map(b => b ^ 0x5A)).toString('utf8'); }
+
+// Preklad – úplne zadarmo, bez kľúča: Google Prekladač, pri výpadku Lingva Translate (open-source).
+async function translate(texts, target) {
   const out = texts.slice();
   try {
-    if (deeplKey) {
-      const host = deeplKey.endsWith(':fx') ? 'https://api-free.deepl.com' : 'https://api.deepl.com';
-      let t = target.toUpperCase(); if (t === 'EN') t = 'EN-GB'; if (t === 'PT') t = 'PT-PT';
-      for (let i = 0; i < texts.length; i += 50) {
-        const part = texts.slice(i, i + 50);
-        const r = await fetch(host + '/v2/translate', { method: 'POST', headers: { Authorization: 'DeepL-Auth-Key ' + deeplKey, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: part, target_lang: t }) });
-        if (!r.ok) throw new Error(r.status === 403 ? 'Neplatný DeepL kľúč' : 'DeepL HTTP ' + r.status);
-        const j = await r.json();
-        j.translations.forEach((x, k) => { out[i + k] = x.text; });
-        if (win) win.webContents.send('translate-progress', Math.min(1, (i + 50) / texts.length));
-      }
-      return { ok: true, texts: out };
-    }
     const batches = [];
     let cur = [], chars = 0;
     texts.forEach((t, i) => {
@@ -749,12 +750,25 @@ async function translate(texts, target, deeplKey) {
       cur.push(i); chars += t.length + 1;
     });
     if (cur.length) batches.push(cur);
-    const g = async q => {
+    const google = async q => {
       const u = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&dt=t&tl=' + encodeURIComponent(target) + '&q=' + encodeURIComponent(q);
       const r = await fetch(u);
       if (!r.ok) throw new Error('Prekladač HTTP ' + r.status);
       const j = await r.json();
       return (j[0] || []).map(s => s[0]).join('');
+    };
+    const lingva = async q => {
+      for (const h of ['https://lingva.ml', 'https://lingva.lunar.icu', 'https://translate.plausibility.cloud']) {
+        try {
+          const r = await fetch(`${h}/api/v1/auto/${encodeURIComponent(target)}/${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(20000) });
+          if (r.ok) { const j = await r.json(); if (typeof j.translation === 'string') return j.translation; }
+        } catch {}
+      }
+      throw new Error('Prekladač je nedostupný');
+    };
+    const g = async q => {
+      for (let a = 0; a < 3; a++) { try { return await google(q); } catch (e) { if (a < 2) await new Promise(r => setTimeout(r, 1500)); } }
+      return lingva(q);
     };
     for (let b = 0; b < batches.length; b++) {
       const idx = batches[b];
