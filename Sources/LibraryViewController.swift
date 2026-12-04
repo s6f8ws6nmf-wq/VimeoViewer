@@ -205,7 +205,7 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
 
         // Mriežka
         let layout = NSCollectionViewFlowLayout()
-        layout.itemSize = NSSize(width: 230, height: 196)
+        layout.itemSize = NSSize(width: 230, height: 190)
         layout.minimumInteritemSpacing = 18
         layout.minimumLineSpacing = 22
         layout.sectionInset = NSEdgeInsets(top: 18, left: 18, bottom: 18, right: 18)
@@ -232,6 +232,11 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         searchField.sendsWholeSearchString = false
         searchField.sendsSearchStringImmediately = false
         searchField.widthAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
+        let sw = searchField.widthAnchor.constraint(equalToConstant: 240)
+        sw.priority = .defaultHigh
+        sw.isActive = true
+        searchField.widthAnchor.constraint(lessThanOrEqualToConstant: 300).isActive = true
+        searchField.placeholderString = "Hľadať videá a priečinky"
         let refresh = UI.iconButton(symbol: "arrow.clockwise", tooltip: "Obnoviť", target: self, action: #selector(refreshCurrent))
         let uploadButton = UI.button("Nahrať video…", symbol: "arrow.up.circle", target: self, action: #selector(uploadVideo))
         uploadButton.bezelColor = UI.brand
@@ -1233,11 +1238,20 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
 
 final class GridItemView: NSView {
     var menuProvider: (() -> NSMenu?)?
+    var onLayout: (() -> Void)?
+    override var isFlipped: Bool { true }
     override func menu(for event: NSEvent) -> NSMenu? { menuProvider?() }
+    override func layout() {
+        super.layout()
+        onLayout?()
+    }
 }
 
+/// Dlaždica mriežky – pozície sa počítajú ručne: náhľad 16:9 hore, pod ním názov (max. 2 riadky) a údaje.
 final class GridItem: NSCollectionViewItem {
+    private let thumbBox = NSView()
     private let thumb = NSImageView()
+    private let folderIcon = NSImageView()
     private let titleField = NSTextField(labelWithString: "")
     private let metaField = NSTextField(labelWithString: "")
     var menuProvider: (() -> NSMenu?)? {
@@ -1247,11 +1261,17 @@ final class GridItem: NSCollectionViewItem {
 
     override func loadView() {
         let v = GridItemView()
+        thumbBox.wantsLayer = true
+        thumbBox.layer?.cornerRadius = 12
+        thumbBox.layer?.cornerCurve = .continuous
+        thumbBox.layer?.masksToBounds = true
         thumb.imageScaling = .scaleProportionallyUpOrDown
-        thumb.wantsLayer = true
-        thumb.layer?.cornerRadius = 12
-        thumb.layer?.cornerCurve = .continuous
-        thumb.layer?.masksToBounds = true
+        folderIcon.imageScaling = .scaleProportionallyUpOrDown
+        folderIcon.image = NSImage(systemSymbolName: "folder.fill", accessibilityDescription: "Priečinok")
+        folderIcon.contentTintColor = UI.brand
+        folderIcon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 48, weight: .regular)
+        thumbBox.addSubview(thumb)
+        thumbBox.addSubview(folderIcon)
         titleField.font = .systemFont(ofSize: 13, weight: .semibold)
         titleField.lineBreakMode = .byTruncatingTail
         titleField.maximumNumberOfLines = 2
@@ -1260,23 +1280,27 @@ final class GridItem: NSCollectionViewItem {
         metaField.font = .systemFont(ofSize: 11)
         metaField.textColor = .secondaryLabelColor
         metaField.lineBreakMode = .byTruncatingTail
-        for s in [thumb, titleField, metaField] as [NSView] {
-            s.translatesAutoresizingMaskIntoConstraints = false
+        metaField.maximumNumberOfLines = 1
+        for s in [thumbBox, titleField, metaField] as [NSView] {
+            s.translatesAutoresizingMaskIntoConstraints = true
             v.addSubview(s)
         }
-        NSLayoutConstraint.activate([
-            thumb.topAnchor.constraint(equalTo: v.topAnchor),
-            thumb.leadingAnchor.constraint(equalTo: v.leadingAnchor),
-            thumb.trailingAnchor.constraint(equalTo: v.trailingAnchor),
-            thumb.heightAnchor.constraint(equalTo: thumb.widthAnchor, multiplier: 9.0 / 16.0),
-            titleField.topAnchor.constraint(equalTo: thumb.bottomAnchor, constant: 7),
-            titleField.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 2),
-            titleField.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -2),
-            metaField.topAnchor.constraint(equalTo: titleField.bottomAnchor, constant: 2),
-            metaField.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 2),
-            metaField.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -2),
-        ])
+        v.onLayout = { [weak self] in self?.layoutParts() }
         view = v
+    }
+
+    private func layoutParts() {
+        let b = view.bounds
+        let w = b.width
+        let th = (w * 9 / 16).rounded()
+        thumbBox.frame = NSRect(x: 0, y: 0, width: w, height: th)
+        thumb.frame = thumbBox.bounds
+        let icon: CGFloat = min(64, th * 0.5)
+        folderIcon.frame = NSRect(x: (w - icon) / 2, y: (th - icon) / 2, width: icon, height: icon)
+        let tw = w - 4
+        let titleH = min(titleField.sizeThatFits(NSSize(width: tw, height: 40)).height, 34)
+        titleField.frame = NSRect(x: 2, y: th + 7, width: tw, height: ceil(titleH))
+        metaField.frame = NSRect(x: 2, y: titleField.frame.maxY + 2, width: tw, height: 15)
     }
 
     func configure(title t: String, meta m: String, image: NSImage?, isFolder: Bool) {
@@ -1284,20 +1308,16 @@ final class GridItem: NSCollectionViewItem {
         titleField.stringValue = t
         titleField.toolTip = t
         metaField.stringValue = m
+        folderIcon.isHidden = !isFolder
+        thumb.isHidden = isFolder
         if isFolder {
-            thumb.image = NSImage(systemSymbolName: "folder.fill", accessibilityDescription: "Priečinok")
-            thumb.contentTintColor = NSColor(red: 0.30, green: 0.72, blue: 0.82, alpha: 1)
-            thumb.layer?.backgroundColor = UI.brand.withAlphaComponent(0.12).cgColor
-            thumb.contentTintColor = UI.brand
-            thumb.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 56, weight: .regular)
-            thumb.imageScaling = .scaleNone
+            thumb.image = nil
+            thumbBox.layer?.backgroundColor = UI.brand.withAlphaComponent(0.14).cgColor
         } else {
-            thumb.symbolConfiguration = nil
-            thumb.contentTintColor = nil
-            thumb.imageScaling = .scaleProportionallyUpOrDown
             thumb.image = image
-            thumb.layer?.backgroundColor = NSColor.black.cgColor
+            thumbBox.layer?.backgroundColor = NSColor.black.cgColor
         }
+        view.needsLayout = true
     }
 
     override var isSelected: Bool {
