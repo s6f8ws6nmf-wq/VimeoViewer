@@ -24,11 +24,11 @@ Pravidlá podľa spätnej väzby používateľa:
 
 1. Vygeneruj ikonu skriptom (potrebuje Python 3 + Pillow):
    ```bash
-   python3 .claude/skills/app-icon/scripts/make_icon.py --symbol vimeo-v --color '#FFA014' '#FF6800' --text 'NUNEZ NFE' --mirror-first --out /tmp/icon
+   python3 .claude/skills/app-icon/scripts/make_icon.py --symbol vimeo-v --color '#FFA014' '#FF6800' --text 'NUNEZ NFE' --mirror-first --dot '#FF483E' --out /tmp/icon
    ```
    - `--symbol`: `vimeo-v`, `text:10:00` (text v karte) alebo `image:cesta.png` (vlastný symbol, použije sa priehľadnosť).
    - `--tile`: gradient dlaždice, napr. modrá `'#6EE0FF' '#0C80CE'`, zelená (TC Logger) `'#7FE8C0' '#14B4A8'`.
-   - `--color`: gradient symbolu. `--dot '#FF3B30'`: bodka v rohu karty.
+   - `--color`: gradient symbolu. `--dot '#FF483E'`: červená bodka v pravom hornom rohu karty (ako TC Logger) – štandard pre všetky ikony.
    - `--text ''`: druhý riadok bude priesvitná čiara namiesto textu.
    - `--compare ref.png`: preview.png ukáže referenčnú ikonu vedľa novej.
 2. Pozri si `preview.png` (Read) a skontroluj proporcie oproti referencii.

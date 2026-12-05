@@ -82,7 +82,7 @@ def build(a):
     img.alpha_composite(Image.composite(gradient(a.color[0], a.color[1], 30), clear, sm))
     d = ImageDraw.Draw(img)
     if a.dot:
-        r = 22; cx, cy = CARD[2] - 34, CARD[1] + 34
+        r = 21; cx, cy = CARD[2] - 60, CARD[1] + 59      # ako v Timecode Loggeri
         d.ellipse([sc(cx - r), sc(cy - r), sc(cx + r), sc(cy + r)], fill=rgb(a.dot) + (255,))
     # 1. riadok: plná biela čiara
     d.rounded_rectangle([sc(v) for v in LINE1], radius=sc(LINE_R), fill=(255, 255, 255, 255))
