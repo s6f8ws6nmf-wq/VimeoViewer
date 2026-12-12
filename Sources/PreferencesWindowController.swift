@@ -23,6 +23,28 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
 
     private func section(_ s: String) -> NSTextField { UI.label(s, size: 13, weight: .semibold) }
 
+    private var pages: [NSView] = []
+    private var tabButtons: [NSButton] = []
+    private let pageHost = NSView()
+
+    /// Riadok „popis vľavo, ovládací prvok vpravo“ (štýl TC Logger / Rundown Companion).
+    private func field(_ title: String, _ control: NSView) -> NSStackView {
+        let row = NSStackView(views: [UI.label(title, size: 13), NSView(), control])
+        row.orientation = .horizontal
+        row.spacing = 10
+        row.alignment = .centerY
+        return row
+    }
+
+    private func sectionTitle(_ s: String) -> NSTextField {
+        let l = UI.label(s.uppercased(), size: 11, weight: .semibold, color: .secondaryLabelColor)
+        l.attributedStringValue = NSAttributedString(string: s.uppercased(), attributes: [
+            .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
+            .foregroundColor: NSColor.secondaryLabelColor,
+            .kern: 0.6])
+        return l
+    }
+
     private func build() {
         // Odkazy
         let linksInfo = UI.wrappingLabel("Aby sa odkazy na Vimeo z Keynote, PowerPointu, PDF, Mailu či iných aplikácií otvárali v tejto aplikácii, nastavte ju ako predvolený webový prehliadač. Všetky ostatné odkazy aplikácia okamžite pošle do prehliadača vybraného nižšie.")
@@ -34,19 +56,15 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
 
         browserPopup.target = self
         browserPopup.action = #selector(browserChanged)
-        let browserRow = NSStackView(views: [UI.label("Ostatné odkazy otvárať v:"), browserPopup, NSView()])
-        browserRow.orientation = .horizontal
-
-        // Token
-        let tokenInfo = UI.wrappingLabel("Nie je potrebný – knižnica aj komentáre fungujú s prihlásením do Vimea v aplikácii. Ak ho predsa chcete použiť: developer.vimeo.com/apps → vytvorte aplikáciu → „Generate an access token“ (Public, Private, Interact).")
-        tokenRow = SavedValueRow(placeholder: "Vimeo osobný prístupový token",
-                                 savedText: { VimeoAPI.shared.token.map { "✓ Token je uložený (…\($0.suffix(4)))" } },
-                                 emptyText: "Token nie je nastavený (netreba).", editTitle: "Zadať token…",
-                                 extra: UI.button("developer.vimeo.com", symbol: "safari", target: self, action: #selector(openDeveloper)),
-                                 save: { VimeoAPI.shared.token = $0 }, remove: { VimeoAPI.shared.token = nil })
+        let browserRow = field("Ostatné odkazy otvárať v:", browserPopup)
 
         // Preklad prepisu
         let trInfo = UI.wrappingLabel("Prepis sa dá v paneli Prepis zobraziť v origináli alebo preložiť (voľba Jazyk). Preklad je úplne zadarmo a bez nastavovania – Google Prekladač, pri výpadku open-source Lingva Translate.")
+
+        // Obraz v obraze
+        let pipInfo = UI.wrappingLabel("Tlačidlo obrazu v obraze je v lište pod videom. Video sa otvorí v malom okne navrchu. Ak je táto voľba zapnutá, vedľa neho zostane aj prepis, ktorý sledujete (Automatický alebo AI prepis), a aktuálny riadok sa zvýrazňuje. Kliknutím na riadok sa video presunie na daný čas.")
+        let pipCheck = NSButton(checkboxWithTitle: "Pri obraze v obraze zobrazovať aj prepis", target: self, action: #selector(pipCheckChanged(_:)))
+        pipCheck.state = PiPTranscriptPanel.enabled ? .on : .off
 
         // Groq
         let groqInfo = UI.wrappingLabel("AI prepis a AI zhrnutie (karty v paneli Prepis) používajú službu Groq. Aplikácia má zabudovaný kľúč, takže funguje hneď. Vlastný kľúč (zadarmo na console.groq.com) zadajte len ak chcete používať svoj účet.")
@@ -59,20 +77,79 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
                                 extra: groqHelp,
                                 save: { AITranscriber.customGroqKey = $0 }, remove: { AITranscriber.customGroqKey = nil })
 
-        let stack = UI.vstack([section("Odkazy na Vimeo"), linksInfo, defaultRow, browserRow,
-                               UI.separator(),
-                               section("Preklad prepisu"), trInfo,
-                               UI.separator(),
-                               section("AI prepis a AI zhrnutie (Groq)"), groqInfo, groqRow,
-                               UI.separator(),
-                               section("Vimeo API token (nepovinné)"), tokenInfo, tokenRow],
-                              spacing: 10, insets: NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20))
+        // Vimeo účet / token
+        let tokenInfo = UI.wrappingLabel("Nie je potrebný – knižnica aj komentáre fungujú s prihlásením do Vimea v aplikácii. Ak ho predsa chcete použiť: developer.vimeo.com/apps → vytvorte aplikáciu → „Generate an access token“ (Public, Private, Interact).")
+        tokenRow = SavedValueRow(placeholder: "Vimeo osobný prístupový token",
+                                 savedText: { VimeoAPI.shared.token.map { "✓ Token je uložený (…\($0.suffix(4)))" } },
+                                 emptyText: "Token nie je nastavený (netreba).", editTitle: "Zadať token…",
+                                 extra: UI.button("developer.vimeo.com", symbol: "safari", target: self, action: #selector(openDeveloper)),
+                                 save: { VimeoAPI.shared.token = $0 }, remove: { VimeoAPI.shared.token = nil })
+
+        func page(_ views: [NSView]) -> NSView {
+            let v = UI.vstack(views, spacing: 10, insets: NSEdgeInsets(top: 16, left: 22, bottom: 18, right: 22))
+            return v
+        }
+        pages = [
+            page([sectionTitle("Odkazy na Vimeo"), linksInfo, defaultRow, browserRow,
+                  UI.separator(),
+                  sectionTitle("Preklad prepisu"), trInfo]),
+            page([sectionTitle("Obraz v obraze (PiP)"), pipInfo, pipCheck]),
+            page([sectionTitle("AI prepis a zhrnutie (Groq)"), groqInfo, groqRow]),
+            page([sectionTitle("Vimeo účet (nepovinné)"), tokenInfo, tokenRow]),
+        ]
+
+        // Záložky – rovnaký štýl ako v TC Logger (zvýraznená pilulka)
+        let titles = ["Všeobecné", "Obraz v obraze", "AI prepis", "Vimeo účet"]
+        tabButtons = titles.enumerated().map { i, t in
+            let b = NSButton(title: t, target: self, action: #selector(tabTapped(_:)))
+            b.isBordered = false
+            b.font = .systemFont(ofSize: 12)
+            b.tag = i
+            b.wantsLayer = true
+            b.layer?.cornerRadius = 6
+            b.layer?.borderWidth = 1
+            return b
+        }
+        var tabViews: [NSView] = tabButtons
+        tabViews.append(NSView())
+        let tabs = NSStackView(views: tabViews)
+        tabs.orientation = .horizontal
+        tabs.spacing = 4
+        tabs.edgeInsets = NSEdgeInsets(top: 10, left: 16, bottom: 10, right: 16)
+        let tabBar = NSView()
+        tabBar.addSubview(tabs)
+        UI.pin(tabs, to: tabBar)
+
+        pageHost.translatesAutoresizingMaskIntoConstraints = false
+        for pg in pages {
+            pageHost.addSubview(pg)
+            UI.pin(pg, to: pageHost)
+            pg.isHidden = true
+        }
+
         let root = NSView()
-        root.addSubview(stack)
-        UI.pin(stack, to: root)
-        root.widthAnchor.constraint(equalToConstant: 560).isActive = true
+        let sep = UI.separator()
+        let column = UI.vstack([tabBar, sep, pageHost], spacing: 0, insets: NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0))
+        root.addSubview(column)
+        UI.pin(column, to: root)
+        root.widthAnchor.constraint(equalToConstant: 600).isActive = true
+        root.heightAnchor.constraint(equalToConstant: 470).isActive = true
         window?.contentView = root
+        window?.setContentSize(NSSize(width: 600, height: 470))
+        selectPage(0)
         refresh()
+    }
+
+    @objc private func tabTapped(_ sender: NSButton) { selectPage(sender.tag) }
+
+    private func selectPage(_ i: Int) {
+        for (j, pg) in pages.enumerated() { pg.isHidden = j != i }
+        for (j, b) in tabButtons.enumerated() {
+            let on = j == i
+            b.contentTintColor = on ? .labelColor : .secondaryLabelColor
+            b.layer?.backgroundColor = on ? NSColor.controlBackgroundColor.cgColor : NSColor.clear.cgColor
+            b.layer?.borderColor = (on ? NSColor.separatorColor : NSColor.clear).cgColor
+        }
     }
 
     func refresh() {
@@ -111,6 +188,10 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         let i = browserPopup.indexOfSelectedItem
         guard i >= 0, i < browsers.count else { return }
         BrowserForwarder.shared.fallbackBundleID = browsers[i].id
+    }
+
+    @objc private func pipCheckChanged(_ sender: NSButton) {
+        PiPTranscriptPanel.enabled = sender.state == .on
     }
 
     @objc private func openDeveloper() {

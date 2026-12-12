@@ -19,6 +19,8 @@ final class TranscriptHostViewController: NSViewController {
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
 
     var tab: Tab { Tab(rawValue: segmented.selectedSegment) ?? .auto }
+    /// Riadky prepisu, ktorý je práve vybraný (Automatický / AI prepis; zhrnutie nemá časy).
+    var activeCues: [Cue] { tab == .ai ? ai.currentCues : auto.currentCues }
 
     override func loadView() {
         let root = UI.vibrant(.sidebar)

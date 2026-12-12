@@ -91,14 +91,15 @@ final class PlayerControlsView: NSView {
         qualityPopup.toolTip = "Kvalita videa"
         qualityPopup.isEnabled = false
 
+        let pip = icon("pip.enter", "Obraz v obraze – video a prepis v malom okne navrchu", #selector(pipTapped))
         let fs = icon("arrow.up.left.and.arrow.down.right", "Celá obrazovka", #selector(fsTapped))
 
         let row = NSStackView(views: [playButton, back, fwd, timeLabel, timeline, volumeButton, volumeSlider,
-                                      ratePopup, ccPopup, qualityPopup, fs])
+                                      ratePopup, ccPopup, qualityPopup, pip, fs])
         row.orientation = .horizontal
         // Pri úzkom okne sa menej dôležité prvky schovajú (najprv kvalita, titulky, rýchlosť…).
         let vp: [(NSView, Float)] = [(qualityPopup, 300), (ccPopup, 340), (ratePopup, 380), (volumeSlider, 420),
-                                     (fs, 520), (timeLabel, 560), (back, 620), (fwd, 620), (volumeButton, 700)]
+                                     (pip, 460), (fs, 520), (timeLabel, 560), (back, 620), (fwd, 620), (volumeButton, 700)]
         for (v, p) in vp { row.setVisibilityPriority(NSStackView.VisibilityPriority(rawValue: p), for: v) }
         // Lišta nesmie brániť zmenšeniu okna – pri nedostatku miesta skryje menej dôležité prvky.
         row.setClippingResistancePriority(NSLayoutConstraint.Priority(240), for: .horizontal)

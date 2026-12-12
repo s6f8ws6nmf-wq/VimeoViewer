@@ -565,6 +565,9 @@ final class TranscriptViewController: NSViewController, NSTextViewDelegate, NSSe
 
     // MARK: Synchronizácia s prehrávaním
 
+    /// Riadky, ktoré sú práve zobrazené (vrátane prekladu) – pre PiP panel.
+    var currentCues: [Cue] { cues }
+
     func update(time: Double) {
         guard !cues.isEmpty else { return }
         var lo = 0, hi = cues.count - 1, found = -1

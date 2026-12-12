@@ -195,7 +195,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         controls.onRate = { [weak self] r in self?.player.setRate(r) }
         controls.onTrack = { [weak self] l, k in self?.player.setCaptions(lang: l, kind: k) }
         controls.onQuality = { [weak self] q in self?.player.setQuality(q) }
-        controls.onPiP = { [weak self] in self?.player.pictureInPicture() }
+        controls.onPiP = { [weak self] in self?.enterPiP() }
+        PiPTranscriptPanel.shared.onSeek = { [weak self] t in self?.player.seek(to: t) }
         controls.onFullscreen = { [weak self] in self?.player.enterFullscreen() }
         controls.onAddComment = { [weak self] in self?.addTimedComment() }
         player.onPlayState = { [weak self] p, v, r, m in
@@ -762,6 +763,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         }
     }
 
+    /// Obraz v obraze: video ide do natívneho PiP okna a (podľa Nastavení) vedľa neho ostane prepis.
+    func enterPiP() {
+        player.pictureInPicture()
+        guard PiPTranscriptPanel.enabled else { return }
+        PiPTranscriptPanel.shared.present(cues: transcriptHost.activeCues)
+    }
+
     // MARK: PlayerDelegate
 
     func player(_ player: PlayerViewController, didUpdateTime time: Double, duration: Double) {
@@ -770,6 +778,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         controls.update(time: time, duration: duration)
         transcript.update(time: time)
         aiTranscript.update(time: time)
+        if PiPTranscriptPanel.shared.isVisible {
+            PiPTranscriptPanel.shared.setCues(transcriptHost.activeCues)
+            PiPTranscriptPanel.shared.update(time: time)
+        }
         comments.update(time: time)
         share.update(time: time)
     }
