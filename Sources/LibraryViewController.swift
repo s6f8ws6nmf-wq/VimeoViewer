@@ -240,6 +240,7 @@ final class LibraryViewController: NSViewController, NSOutlineViewDataSource, NS
         let refresh = UI.iconButton(symbol: "arrow.clockwise", tooltip: "Obnoviť", target: self, action: #selector(refreshCurrent))
         let uploadButton = UI.button("Nahrať video…", symbol: "arrow.up.circle", target: self, action: #selector(uploadVideo))
         uploadButton.bezelColor = UI.brand
+        uploadButton.bezelColor = UI.brand
         let newFolderButton = UI.button("Nový priečinok", symbol: "folder.badge.plus", target: self, action: #selector(newFolder))
         loginButton = UI.button("Prihlásiť sa", symbol: "person.crop.circle", target: self, action: #selector(login))
         loginButton.isHidden = true
@@ -1240,6 +1241,20 @@ final class GridItemView: NSView {
     var menuProvider: (() -> NSMenu?)?
     var onLayout: (() -> Void)?
     override var isFlipped: Bool { true }
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.cornerRadius = 14
+        layer?.cornerCurve = .continuous
+        layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+        layer?.shadowColor = NSColor.black.cgColor
+        layer?.shadowOpacity = 0.10
+        layer?.shadowRadius = 6
+        layer?.shadowOffset = CGSize(width: 0, height: -1)
+        layer?.borderWidth = 1
+        layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.5).cgColor
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
     override func menu(for event: NSEvent) -> NSMenu? { menuProvider?() }
     override func layout() {
         super.layout()
@@ -1262,7 +1277,7 @@ final class GridItem: NSCollectionViewItem {
     override func loadView() {
         let v = GridItemView()
         thumbBox.wantsLayer = true
-        thumbBox.layer?.cornerRadius = 12
+        thumbBox.layer?.cornerRadius = 10
         thumbBox.layer?.cornerCurve = .continuous
         thumbBox.layer?.masksToBounds = true
         thumb.imageScaling = .scaleProportionallyUpOrDown
@@ -1291,16 +1306,17 @@ final class GridItem: NSCollectionViewItem {
 
     private func layoutParts() {
         let b = view.bounds
-        let w = b.width
+        let pad: CGFloat = 8
+        let w = b.width - 2 * pad
         let th = (w * 9 / 16).rounded()
-        thumbBox.frame = NSRect(x: 0, y: 0, width: w, height: th)
+        thumbBox.frame = NSRect(x: pad, y: pad, width: w, height: th)
         thumb.frame = thumbBox.bounds
         let icon: CGFloat = min(64, th * 0.5)
         folderIcon.frame = NSRect(x: (w - icon) / 2, y: (th - icon) / 2, width: icon, height: icon)
-        let tw = w - 4
+        let tw = w - 2
         let titleH = min(titleField.sizeThatFits(NSSize(width: tw, height: 40)).height, 34)
-        titleField.frame = NSRect(x: 2, y: th + 7, width: tw, height: ceil(titleH))
-        metaField.frame = NSRect(x: 2, y: titleField.frame.maxY + 2, width: tw, height: 15)
+        titleField.frame = NSRect(x: pad + 2, y: th + pad + 8, width: tw, height: ceil(titleH))
+        metaField.frame = NSRect(x: pad + 2, y: titleField.frame.maxY + 2, width: tw, height: 15)
     }
 
     func configure(title t: String, meta m: String, image: NSImage?, isFolder: Bool) {
@@ -1321,6 +1337,13 @@ final class GridItem: NSCollectionViewItem {
     }
 
     override var isSelected: Bool {
-        didSet { view.layer?.opacity = isSelected ? 0.7 : 1 }
+        didSet { updateSelectionLook() }
+    }
+
+    private func updateSelectionLook() {
+        guard let l = view.layer else { return }
+        l.borderWidth = isSelected ? 2 : 1
+        l.borderColor = (isSelected ? UI.brand : NSColor.separatorColor.withAlphaComponent(0.5)).cgColor
+        l.backgroundColor = (isSelected ? UI.brand.withAlphaComponent(0.10) : NSColor.controlBackgroundColor).cgColor
     }
 }
