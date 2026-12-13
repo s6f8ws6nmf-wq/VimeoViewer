@@ -111,10 +111,8 @@ final class PlayerControlsView: NSView {
         row.setCustomSpacing(4, after: timeline)
         row.setCustomSpacing(2, after: volumeButton)
         row.translatesAutoresizingMaskIntoConstraints = false
-        let bg = UI.vibrant(.titlebar)
-        addSubview(bg)
-        UI.pin(bg, to: self)
         addSubview(row)
+        UI.card(self, radius: 12)
         NSLayoutConstraint.activate([
             row.leadingAnchor.constraint(equalTo: leadingAnchor),
             row.trailingAnchor.constraint(equalTo: trailingAnchor),

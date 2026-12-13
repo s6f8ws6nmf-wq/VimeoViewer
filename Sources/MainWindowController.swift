@@ -247,6 +247,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         videoSplit.addSplitViewItem(rightItem)
         videoSplit.splitView.autosaveName = "VimeoViewer.Main2"
 
+        // Panely vpravo a videá sa oddelia medzerami a dostanú karty ako v Rundown Companion.
+        videoSplit.splitView.dividerStyle = .paneSplitter
+        rightSplit.splitView.dividerStyle = .paneSplitter
+        transcriptHost.loadViewIfNeeded()
+        comments.loadViewIfNeeded()
+        UI.card(transcriptHost.view, radius: 14)
+        UI.card(comments.view, radius: 14)
+
         let container = NSViewController()
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 1400, height: 860))
         container.view = root

@@ -101,6 +101,24 @@ enum UI {
         return v
     }
 
+    /// Karta v štýle Rundown Companion: zaoblená plocha s jemným okrajom (a voliteľne tieňom).
+    static func card(_ v: NSView, radius: CGFloat = 14, shadow: Bool = false) {
+        v.wantsLayer = true
+        guard let l = v.layer else { return }
+        l.cornerRadius = radius
+        l.cornerCurve = .continuous
+        l.backgroundColor = NSColor.controlBackgroundColor.cgColor
+        l.borderWidth = 1
+        l.borderColor = NSColor.separatorColor.withAlphaComponent(0.45).cgColor
+        l.masksToBounds = !shadow
+        if shadow {
+            l.shadowColor = NSColor.black.cgColor
+            l.shadowOpacity = 0.10
+            l.shadowRadius = 8
+            l.shadowOffset = CGSize(width: 0, height: -1)
+        }
+    }
+
     static func separator() -> NSBox {
         let b = NSBox()
         b.boxType = .separator
