@@ -73,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     // MARK: Životný cyklus
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        UI.applyAppearance()
         refreshIconCache()
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { Updater.shared.checkInBackground() }
         // Ak bola aplikácia spustená kvôli odkazu, okno otvorí až router.

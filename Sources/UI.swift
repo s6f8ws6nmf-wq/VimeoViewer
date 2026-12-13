@@ -6,6 +6,15 @@ enum UI {
     static let brand = NSColor(red: 0.047, green: 0.502, blue: 0.808, alpha: 1)    // #0C80CE
     static let brandLight = NSColor(red: 0.431, green: 0.878, blue: 1.0, alpha: 1)  // #6EE0FF
 
+    /// Vzhľad aplikácie: automatický (podľa systému), svetlý alebo tmavý. Ukladá sa v UserDefaults ("appearance").
+    static func applyAppearance() {
+        switch UserDefaults.standard.string(forKey: "appearance") ?? "auto" {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: NSApp.appearance = nil
+        }
+    }
+
     static func label(_ s: String, size: CGFloat = 13, weight: NSFont.Weight = .regular,
                       color: NSColor = .labelColor) -> NSTextField {
         let l = NSTextField(labelWithString: s)

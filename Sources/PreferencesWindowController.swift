@@ -62,6 +62,15 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         let trInfo = UI.wrappingLabel("Prepis sa dá v paneli Prepis zobraziť v origináli alebo preložiť (voľba Jazyk). Preklad je úplne zadarmo a bez nastavovania – Google Prekladač, pri výpadku open-source Lingva Translate.")
 
         // Obraz v obraze
+        let themePopup = NSPopUpButton(frame: .zero, pullsDown: false)
+        themePopup.addItems(withTitles: ["Automatický (podľa systému)", "Svetlý", "Tmavý"])
+        let themeKeys = ["auto", "light", "dark"]
+        themePopup.selectItem(at: themeKeys.firstIndex(of: UserDefaults.standard.string(forKey: "appearance") ?? "auto") ?? 0)
+        themePopup.target = self
+        themePopup.action = #selector(themeChanged(_:))
+        themePopup.identifier = NSUserInterfaceItemIdentifier("themePopup")
+        let themeRow = field("Vzhľad:", themePopup)
+
         let pipInfo = UI.wrappingLabel("Tlačidlo obrazu v obraze je v lište pod videom. Video sa otvorí v malom okne navrchu. Ak je táto voľba zapnutá, vedľa neho zostane aj prepis, ktorý sledujete (Automatický alebo AI prepis), a aktuálny riadok sa zvýrazňuje. Kliknutím na riadok sa video presunie na daný čas.")
         let pipCheck = NSButton(checkboxWithTitle: "Pri obraze v obraze zobrazovať aj prepis", target: self, action: #selector(pipCheckChanged(_:)))
         pipCheck.state = PiPTranscriptPanel.enabled ? .on : .off
@@ -90,7 +99,9 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
             return v
         }
         pages = [
-            page([sectionTitle("Odkazy na Vimeo"), linksInfo, defaultRow, browserRow,
+            page([sectionTitle("Vzhľad"), themeRow,
+                  UI.separator(),
+                  sectionTitle("Odkazy na Vimeo"), linksInfo, defaultRow, browserRow,
                   UI.separator(),
                   sectionTitle("Preklad prepisu"), trInfo]),
             page([sectionTitle("Obraz v obraze (PiP)"), pipInfo, pipCheck]),
@@ -188,6 +199,14 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         let i = browserPopup.indexOfSelectedItem
         guard i >= 0, i < browsers.count else { return }
         BrowserForwarder.shared.fallbackBundleID = browsers[i].id
+    }
+
+    @objc private func themeChanged(_ sender: NSPopUpButton) {
+        let keys = ["auto", "light", "dark"]
+        let i = sender.indexOfSelectedItem
+        guard i >= 0, i < keys.count else { return }
+        UserDefaults.standard.set(keys[i], forKey: "appearance")
+        UI.applyAppearance()
     }
 
     @objc private func pipCheckChanged(_ sender: NSButton) {

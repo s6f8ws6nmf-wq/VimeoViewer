@@ -6,6 +6,13 @@ const LS = {
   get: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
+// Motív: automatický (podľa systému), svetlý alebo tmavý
+const Theme = {
+  apply(v) { document.documentElement.dataset.theme = v || 'auto'; },
+  get() { return LS.get('theme', 'auto'); },
+  set(v) { LS.set('theme', v); this.apply(v); },
+};
+Theme.apply(Theme.get());
 
 function fmt(t) {
   const s = Math.max(0, Math.floor(t || 0)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
@@ -1350,6 +1357,8 @@ const Settings = {
     const s = await vv.settingsGet();
     const d = await vv.defaultBrowserStatus();
     Modal.open(`<h2>Nastavenia</h2>
+      <h3>Vzhľad</h3>
+      <div class="row"><span>Motív</span><select id="setTheme"><option value="auto">Automatický (podľa systému)</option><option value="light">Svetlý</option><option value="dark">Tmavý</option></select></div>
       <h3>Odkazy na Vimeo</h3>
       <p>Aby sa odkazy na Vimeo z PowerPointu, PDF, Outlooku a iných aplikácií otvárali v tejto aplikácii, nastavte Vimeo Viewer ako predvolený prehliadač. Ostatné odkazy sa okamžite pošlú do vášho pôvodného prehliadača.</p>
       <p class="small">${d.isDefault ? '✓ Vimeo Viewer je predvolený prehliadač' : 'Vimeo odkazy sa zatiaľ otvárajú v inom prehliadači'}${d.fallback ? ' · ostatné odkazy: ' + esc(d.fallback.split('\\').pop()) : ''}</p>
@@ -1361,6 +1370,8 @@ const Settings = {
       <p>Aplikácia má zabudovaný kľúč, takže AI funguje hneď. Vlastný kľúč (zadarmo na console.groq.com) zadajte len ak chcete používať svoj účet. <a class="ext" id="groqHelp">Návod krok za krokom</a></p>
       <div id="groqBox"></div>
       <div class="btns"><button class="primary" id="mOk">Zavrieť</button></div>`);
+    $('setTheme').value = Theme.get();
+    $('setTheme').onchange = e => Theme.set(e.target.value);
     $('setDefault').onclick = () => vv.makeDefaultBrowser();
     $('groqHelp').onclick = () => Help.show('groq');
     $('mOk').onclick = () => Modal.close();
