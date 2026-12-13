@@ -250,8 +250,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         // Panely vpravo a videá sa oddelia medzerami a dostanú karty ako v Rundown Companion.
         videoSplit.splitView.dividerStyle = .paneSplitter
         rightSplit.splitView.dividerStyle = .paneSplitter
-        transcriptHost.loadViewIfNeeded()
-        comments.loadViewIfNeeded()
+        _ = transcriptHost.view
+        _ = comments.view
         UI.card(transcriptHost.view, radius: 14)
         UI.card(comments.view, radius: 14)
 
