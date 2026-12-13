@@ -38,10 +38,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.plist)"
+          VER=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.plist)
+          BUILD=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' Info.plist)
+          TAG="v$VER"
+          # Číslo buildu je aj v názve DMG (jedno číslo pre Mac aj Windows: $VER.$BUILD)
+          cp build/VimeoViewer.dmg "build/VimeoViewer-$VER-b$BUILD.dmg"
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" \
-            --title "Vimeo Viewer $TAG" --notes "Mac: VimeoViewer.dmg · Windows: VimeoViewer-Setup.exe" || true
-          gh release upload "$TAG" build/VimeoViewer.dmg --clobber
+            --title "Vimeo Viewer $VER (build $BUILD)" --notes "Build $BUILD · Mac: VimeoViewer-$VER-b$BUILD.dmg · Windows: VimeoViewer-Setup-$VER-b$BUILD.exe" || true
+          gh release upload "$TAG" build/VimeoViewer.dmg "build/VimeoViewer-$VER-b$BUILD.dmg" --clobber
 
   windows:
     runs-on: windows-latest
@@ -59,8 +63,11 @@ jobs:
       - name: Verzia podľa Mac aplikácie
         run: |
           VER=$(python -c "import plistlib;print(plistlib.load(open('../Info.plist','rb'))['CFBundleShortVersionString'])")
+          BUILD=$(python -c "import plistlib;print(plistlib.load(open('../Info.plist','rb'))['CFBundleVersion'])")
           echo "VER=$VER" >> "$GITHUB_ENV"
-          npm version "$VER.0" --no-git-tag-version --allow-same-version
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+          # Rovnaké číslo buildu ako v Mac aplikácii: $VER.$BUILD
+          npm version "$VER.$BUILD" --no-git-tag-version --allow-same-version
 
       - name: Inštalácia závislostí
         run: npm install --no-audit --no-fund
@@ -82,6 +89,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v$VER"
+          cp dist/VimeoViewer-Setup.exe "dist/VimeoViewer-Setup-$VER-b$BUILD.exe"
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" \
-            --title "Vimeo Viewer $TAG" --notes "Mac: VimeoViewer.dmg · Windows: VimeoViewer-Setup.exe" || true
-          gh release upload "$TAG" dist/VimeoViewer-Setup.exe --clobber
+            --title "Vimeo Viewer $VER (build $BUILD)" --notes "Build $BUILD · Mac: VimeoViewer-$VER-b$BUILD.dmg · Windows: VimeoViewer-Setup-$VER-b$BUILD.exe" || true
+          gh release upload "$TAG" dist/VimeoViewer-Setup.exe "dist/VimeoViewer-Setup-$VER-b$BUILD.exe" --clobber

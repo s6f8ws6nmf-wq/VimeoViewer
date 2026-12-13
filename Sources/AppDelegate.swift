@@ -141,6 +141,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
         }
         let url = VimeoLinks.normalize(raw)
+        if !AppDelegate.useNativeUI, WebShellWindowController.shared.openVideoLink(url) {
+            bringToFront()
+            return
+        }
         if let ref = VimeoLinks.videoRef(from: url) {
             let w = ensureWindow()
             w.openVideo(ref)
@@ -202,7 +206,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         BrowserForwarder.shared.makeDefaultBrowser()
     }
 
+    /// Nový web UI je predvolený. Natívne okno zostáva dostupné cez predvoľbu "nativeUI".
+    static var useNativeUI: Bool { UserDefaults.standard.bool(forKey: "nativeUI") }
+
     @objc func showMainWindow(_ sender: Any?) {
+        if !AppDelegate.useNativeUI {
+            WebShellWindowController.shared.show()
+            bringToFront()
+            return
+        }
         let w = ensureWindow()
         if w.player.currentRef == nil && w.mode == .browse { w.showStart() }
         bringToFront()

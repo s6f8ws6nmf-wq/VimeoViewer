@@ -109,6 +109,18 @@ final class TransferManager: NSObject, URLSessionDownloadDelegate, URLSessionTas
         return s.components(separatedBy: bad).joined(separator: "-").trimmingCharacters(in: .whitespaces)
     }
 
+    /// Sťahovanie zo súboru (napr. z nového rozhrania): najprv výber cieľa, potom prenos.
+    func download(_ url: URL, name: String, window: NSWindow?) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = Self.safeFileName(name)
+        panel.canCreateDirectories = true
+        let handle: (NSApplication.ModalResponse) -> Void = { [weak self] r in
+            guard r == .OK, let dest = panel.url else { return }
+            self?.startDownload(url, to: dest, name: name)
+        }
+        if let w = window { panel.beginSheetModal(for: w, completionHandler: handle) } else { handle(panel.runModal()) }
+    }
+
     private func startDownload(_ url: URL, to dest: URL, name: String) {
         let t = Transfer(kind: .download, name: name)
         t.status = "Sťahujem…"
