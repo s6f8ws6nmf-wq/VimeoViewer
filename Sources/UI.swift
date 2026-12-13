@@ -2,9 +2,9 @@ import AppKit
 import WebKit
 
 enum UI {
-    /// Farby Vimea (modrá → azúrová) – použité namiesto systémovej modrej.
-    static let brand = NSColor(red: 0.10, green: 0.72, blue: 0.92, alpha: 1)       // Vimeo modrá #1AB7EA
-    static let brandLight = NSColor(red: 0.09, green: 0.84, blue: 1.0, alpha: 1)   // svetlá azúrová #17D5FF
+    /// Akcentová modrá z ikony aplikácie (dlaždica #0C80CE → svetlá #6EE0FF) – namiesto systémovej modrej.
+    static let brand = NSColor(red: 0.047, green: 0.502, blue: 0.808, alpha: 1)    // #0C80CE
+    static let brandLight = NSColor(red: 0.431, green: 0.878, blue: 1.0, alpha: 1)  // #6EE0FF
 
     static func label(_ s: String, size: CGFloat = 13, weight: NSFont.Weight = .regular,
                       color: NSColor = .labelColor) -> NSTextField {
