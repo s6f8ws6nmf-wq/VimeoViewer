@@ -295,7 +295,7 @@ const pendingDownloads = [];
 function createWindow() {
   win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 420, minHeight: 320,
-    title: 'Vimeo Viewer', backgroundColor: '#08111a',
+    title: 'Vimeo Viewer', backgroundColor: '#f5f6f8',
     icon: path.join(__dirname, 'build', 'icon.ico'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
