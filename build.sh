@@ -49,6 +49,8 @@ lipo -create "${BINARIES[@]}" -output "$APP/Contents/MacOS/$EXEC"
 rm -f "${BINARIES[@]}"
 
 cp Info.plist "$APP/Contents/Info.plist"
+# Nové rozhranie (beta): rovnaké HTML/CSS/JS ako vo Windows
+rm -rf "$APP/Contents/Resources/web"; cp -R windows/renderer "$APP/Contents/Resources/web"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 echo "▶︎ Vytváram ikonu…"

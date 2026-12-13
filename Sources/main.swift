@@ -50,6 +50,7 @@ mainMenu.addItem(submenu(appName, [
 mainMenu.addItem(submenu("Súbor", [
     item("Hlavné okno", #selector(AppDelegate.showMainWindow(_:)), "n"),
     item("Otvoriť odkaz…", #selector(AppDelegate.openLocation(_:)), "l"),
+    item("Nové rozhranie (beta)", #selector(AppDelegate.showWebBeta(_:)), "b", [.command, .shift]),
     item("Nahrať video…", #selector(AppDelegate.uploadVideo(_:)), "u"),
     item("Stiahnuť video…", #selector(AppDelegate.downloadVideo(_:)), "s", [.command, .option]),
     item("Nahradiť video novým súborom (Replace)…", #selector(AppDelegate.replaceVideo(_:)), "r", [.command, .shift]),

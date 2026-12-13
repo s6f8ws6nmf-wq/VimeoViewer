@@ -115,6 +115,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     /// Hlavný router: Vimeo video → panel Video, iná Vimeo stránka → Prehliadať, všetko ostatné → prehliadač.
+    @objc func showWebBeta(_ sender: Any?) { WebShellWindowController.shared.show() }
+
     func route(_ raw: URL) {
         if raw.isFileURL {
             if raw.pathExtension.lowercased() == "webloc",
