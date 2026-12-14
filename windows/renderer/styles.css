@@ -103,7 +103,10 @@ progress::-webkit-progress-value { background:var(--acc); border-radius:6px; }
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--ink2); transition: background .12s; }
 .tnode:hover { background:var(--hover); }
 .tnode.sel { background:var(--acc-s); color:var(--acc-t); font-weight:600; }
-.tnode .tw { width:12px; text-align:center; color:var(--faint); flex:none; font-size:10px; }
+.tnode .tw { width:20px; height:20px; display:flex; align-items:center; justify-content:center; color:var(--ink2); flex:none; border-radius:6px; }
+.tnode .tw:hover { background:var(--hover); color:var(--acc); }
+.tnode .tw svg { stroke-width:2.6; transition:transform .12s; }
+.tnode .tw.closed svg { transform:rotate(-90deg); }
 .tnode .ti { color:var(--acc); flex:none; display:flex; }
 .tnode .ti.fav { color:#d99a00; }
 .thead { font-size:10.5px; font-weight:700; letter-spacing:.1em; color:var(--faint); padding:14px 10px 6px; text-transform:uppercase; }

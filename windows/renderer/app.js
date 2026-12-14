@@ -181,7 +181,7 @@ const FolderPicker = {
       d.className = 'tnode' + (node.owner === this.sel.owner && (node.folder || null) === (this.sel.folder || null) ? ' sel' : '') + (excluded ? ' dis' : '');
       d.style.paddingLeft = (6 + depth * 14) + 'px';
       const expandable = !node.children || node.children.length;
-      d.innerHTML = `<span class="tw">${expandable ? (node.pick ? '▾' : '▸') : ''}</span><span class="ti">${icon(node.icon, 15)}</span>${esc(node.title)}${node.loading ? ' …' : ''}`;
+      d.innerHTML = `<span class="tw${node.pick ? '' : ' closed'}">${expandable ? icon('chev', 16) : ''}</span><span class="ti">${icon(node.icon, 15)}</span>${esc(node.title)}${node.loading ? ' …' : ''}`;
       d.querySelector('.tw').onclick = async e => { e.stopPropagation(); node.pick = !node.pick; this.render(); if (node.pick && !node.children) { await Library.loadChildren(node); this.render(); } };
       d.onclick = async () => {
         if (excluded) return;
@@ -277,7 +277,7 @@ const Library = {
       d.className = 'tnode' + (sel ? ' sel' : '');
       d.style.paddingLeft = (6 + depth * 14) + 'px';
       const expandable = !node.children || node.children.length;
-      d.innerHTML = `<span class="tw">${expandable ? (node.open ? '▾' : '▸') : ''}</span><span class="ti">${icon(node.icon, 15)}</span>${esc(node.title)}`;
+      d.innerHTML = `<span class="tw${node.open ? '' : ' closed'}">${expandable ? icon('chev', 16) : ''}</span><span class="ti">${icon(node.icon, 15)}</span>${esc(node.title)}`;
       d.title = node.title;
       d.querySelector('.tw').onclick = e => { e.stopPropagation(); node.open = !node.open; if (node.open) this.loadChildren(node); this.renderTree(); };
       d.onclick = () => { node.open = true; this.loadChildren(node); this.openNode(node); };
@@ -480,7 +480,7 @@ const Library = {
         };
       } else {
         const meta = [row.duration ? fmt(row.duration) : '', df(row.date), priv[row.privacy] || ''].filter(Boolean).join(' · ');
-        c.innerHTML = `<div class="thumb" style="background-image:url('${esc(row.thumb || '')}')"></div><div class="t" title="${esc(row.name)}">${esc(row.name)}</div><div class="m">${esc(meta)}</div>`;
+        c.innerHTML = `<div class="thumb" style="background-image:url('${esc(window.__vvThumb ? window.__vvThumb(row.thumb || '') : (row.thumb || ''))}')"></div><div class="t" title="${esc(row.name)}">${esc(row.name)}</div><div class="m">${esc(meta)}</div>`;
         c.onclick = () => Video.open(row.ref);
         c.oncontextmenu = async e => {
           e.preventDefault();

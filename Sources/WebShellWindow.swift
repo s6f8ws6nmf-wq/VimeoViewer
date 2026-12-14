@@ -18,6 +18,7 @@ final class WebShellWindowController: NSWindowController, WKScriptMessageHandler
         var p = pending[id]; if (!p) return; delete pending[id];
         if (ok) p.res(val); else p.rej(new Error(String(val)));
       };
+      window.__vvThumb = function (u) { return u ? 'vvimg://i/?u=' + encodeURIComponent(u) : ''; };
       window.__vvEmit = function (ch, args) { (listeners[ch] || []).forEach(function (cb) { cb.apply(null, args || []); }); };
       function call(m) {
         var a = Array.prototype.slice.call(arguments, 1);
@@ -52,6 +53,7 @@ final class WebShellWindowController: NSWindowController, WKScriptMessageHandler
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.addUserScript(WKUserScript(source: Self.shim, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         cfg.userContentController.add(self, name: "vv")
+        cfg.setURLSchemeHandler(ImageProxyHandler(), forURLScheme: "vvimg")
         cfg.mediaTypesRequiringUserActionForPlayback = []
         cfg.allowsAirPlayForMediaPlayback = true
         webView = WKWebView(frame: .zero, configuration: cfg)
@@ -430,4 +432,44 @@ final class WebShellWindowController: NSWindowController, WKScriptMessageHandler
     }
 
     @objc private func menuPicked(_ sender: NSMenuItem) { selectedMenuID = sender.representedObject as? String }
+}
+
+
+/// Náhľady videí z vimeocdn.com chcú Referer z vimeo.com – stránka z file:// ho nemá, preto ich sťahuje appka.
+final class ImageProxyHandler: NSObject, WKURLSchemeHandler {
+    private var tasks: [ObjectIdentifier: URLSessionDataTask] = [:]
+
+    func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
+        guard let comps = URLComponents(url: urlSchemeTask.request.url!, resolvingAgainstBaseURL: false),
+              let raw = comps.queryItems?.first(where: { $0.name == "u" })?.value,
+              let u = URL(string: raw), u.scheme == "https", (u.host ?? "").hasSuffix("vimeocdn.com") else {
+            urlSchemeTask.didFailWithError(URLError(.badURL)); return
+        }
+        var req = URLRequest(url: u)
+        req.setValue("https://vimeo.com/", forHTTPHeaderField: "Referer")
+        req.setValue(VimeoAPI.userAgent, forHTTPHeaderField: "User-Agent")
+        let key = ObjectIdentifier(urlSchemeTask as AnyObject)
+        let t = URLSession.shared.dataTask(with: req) { [weak self] data, resp, err in
+            DispatchQueue.main.async {
+                guard self?.tasks.removeValue(forKey: key) != nil else { return }
+                if let d = data, let r = resp as? HTTPURLResponse, r.statusCode < 400 {
+                    let h = ["Content-Type": r.value(forHTTPHeaderField: "Content-Type") ?? "image/jpeg", "Content-Length": "\(d.count)"]
+                    if let out = HTTPURLResponse(url: urlSchemeTask.request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: h) {
+                        urlSchemeTask.didReceive(out)
+                        urlSchemeTask.didReceive(d)
+                        urlSchemeTask.didFinish()
+                        return
+                    }
+                }
+                urlSchemeTask.didFailWithError(err ?? URLError(.badServerResponse))
+            }
+        }
+        tasks[key] = t
+        t.resume()
+    }
+
+    func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {
+        let key = ObjectIdentifier(urlSchemeTask as AnyObject)
+        tasks.removeValue(forKey: key)?.cancel()
+    }
 }
