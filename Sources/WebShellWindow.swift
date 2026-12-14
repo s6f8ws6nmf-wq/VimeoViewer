@@ -46,7 +46,6 @@ final class WebShellWindowController: NSWindowController, WKScriptMessageHandler
         win.titlebarAppearsTransparent = false
         win.isReleasedWhenClosed = false
         win.minSize = NSSize(width: 720, height: 480)
-        win.setFrameAutosaveName("WebShellMain")
         super.init(window: win)
         win.delegate = self
 
@@ -65,8 +64,32 @@ final class WebShellWindowController: NSWindowController, WKScriptMessageHandler
         if let dir = Bundle.main.resourceURL?.appendingPathComponent("web") {
             webView.loadFileURL(dir.appendingPathComponent("index.html"), allowingReadAccessTo: dir)
         }
+        restoreFrame(win)
+    }
+
+    private static let frameKey = "webShellFrame"
+
+    /// Okno si pamätá veľkosť aj polohu z posledného zatvorenia (ak je ešte na niektorej obrazovke).
+    private func restoreFrame(_ win: NSWindow) {
+        if let str = UserDefaults.standard.string(forKey: Self.frameKey) {
+            let r = NSRectFromString(str)
+            let visible = NSScreen.screens.contains { $0.visibleFrame.intersection(r).width > 120 && $0.visibleFrame.intersection(r).height > 80 }
+            if r.width >= 720, r.height >= 480, visible {
+                win.setFrame(r, display: false)
+                return
+            }
+        }
         win.center()
     }
+
+    private func saveFrame() {
+        guard let f = window?.frame, !(window?.styleMask.contains(.fullScreen) ?? false) else { return }
+        UserDefaults.standard.set(NSStringFromRect(f), forKey: Self.frameKey)
+    }
+
+    func windowDidResize(_ notification: Notification) { saveFrame() }
+    func windowDidMove(_ notification: Notification) { saveFrame() }
+    func windowWillClose(_ notification: Notification) { saveFrame() }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
 
