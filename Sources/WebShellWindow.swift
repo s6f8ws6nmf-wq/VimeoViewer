@@ -97,6 +97,11 @@ final class WebShellWindowController: NSWindowController, WKScriptMessageHandler
 
     // MARK: Udalosti do rozhrania
 
+    func accountChanged() {
+        WebSession.shared.resetSession()
+        emit("account-changed", [])
+    }
+
     private func emit(_ ch: String, _ args: [Any]) {
         guard JSONSerialization.isValidJSONObject(args), let data = try? JSONSerialization.data(withJSONObject: args),
               let s = String(data: data, encoding: .utf8) else { return }
@@ -165,6 +170,7 @@ final class WebShellWindowController: NSWindowController, WKScriptMessageHandler
             }
 
         case "resetSession":
+            WebSession.shared.resetSession()
             done(true, true)
 
         case "login":

@@ -73,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     // MARK: Životný cyklus
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        VimeoAPI.shared.webBridge = WebSession.shared
         UI.applyAppearance()
         refreshIconCache()
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { Updater.shared.checkInBackground() }
@@ -294,7 +295,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc func showLoginWindow(_ sender: Any?) {
         if loginWindow == nil {
             let w = LoginWindowController()
-            w.onLoggedIn = { [weak self] in self?.mainWindow?.accountChanged() }
+            w.onLoggedIn = { [weak self] in
+                self?.mainWindow?.accountChanged()
+                WebShellWindowController.shared.accountChanged()
+            }
             w.onOpenWebLogin = { [weak self] in
                 guard let self = self else { return }
                 let m = self.ensureWindow()

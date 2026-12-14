@@ -531,6 +531,7 @@ $('btnNewFolder').onclick = () => Library.newFolder();
 $('libRefresh').onclick = () => Library.reload();
 $('btnUpload').onclick = () => Library.upload();
 $('btnStar').onclick = () => Library.toggleFav(Library.owner, Library.stack);
+vv.on('account-changed', () => { Library.reloadAll(); if (Video.ref) Comments.load(Video.ref); });
 vv.on('upload-finished', () => { if (mode === 'library') Library.reload(); });
 
 // ====================================================== Prehrávač
