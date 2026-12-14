@@ -82,6 +82,15 @@ final class LoginWindowController: NSWindowController, WKScriptMessageHandler, W
     // MARK: Pomocná stránka (pôvod vimeo.com)
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if webView === webLoginView {
+            let path = webView.url?.path ?? ""
+            if (webView.url?.host ?? "").hasSuffix("vimeo.com"), !path.contains("log_in"), !path.contains("join"), !path.contains("login") {
+                webLoginWindow?.close()
+                refreshStatus()
+                onLoggedIn?()
+            }
+            return
+        }
         helperReady = true
         let p = pending
         pending = []
@@ -119,7 +128,12 @@ final class LoginWindowController: NSWindowController, WKScriptMessageHandler, W
                 if let e = body["error"] as? String, !e.isEmpty { msg += " (\(e))" }
                 else if let s = body["status"] as? NSNumber { msg += " (HTTP \(s.intValue))" }
                 if let sn = body["snippet"] as? String, !sn.isEmpty { msg += "\nVimeo: „\(sn.prefix(160))“" }
-                msg += "\nPodrobnosti: Pomoc → Diagnostika."
+                let sn = (body["snippet"] as? String ?? "").lowercased()
+                if (body["status"] as? NSNumber)?.intValue == 418 || sn.contains("passcode") || sn.contains("otp") {
+                    msg = "Vimeo vyžaduje overovací kód (poslal ho na váš e-mail). Prihláste sa cez webovú stránku – tlačidlo nižšie – kód tam zadáte."
+                } else {
+                    msg += "\nPodrobnosti: Pomoc → Diagnostika."
+                }
                 statusLabel.stringValue = msg
             }
         default:
@@ -175,9 +189,32 @@ final class LoginWindowController: NSWindowController, WKScriptMessageHandler, W
         }
     }
 
+    private var webLoginWindow: NSWindow?
+    private var webLoginView: WKWebView?
+
+    /// Prihlásenie priamo na vimeo.com/log_in (podporuje overovací kód, Google, Apple…). Rovnaké cookies ako zvyšok appky.
     @objc private func openWeb() {
-        window?.close()
-        onOpenWebLogin?()
+        if webLoginWindow == nil {
+            let cfg = WebKitFactory.configuration()
+            let v = WKWebView(frame: NSRect(x: 0, y: 0, width: 520, height: 700), configuration: cfg)
+            v.navigationDelegate = self
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 700),
+                             styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+            w.isReleasedWhenClosed = false
+            w.title = "Vimeo – prihlásenie"
+            w.contentView = v
+            w.center()
+            webLoginWindow = w
+            webLoginView = v
+        }
+        webLoginView?.load(URLRequest(url: URL(string: "https://vimeo.com/log_in")!))
+        webLoginWindow?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        decisionHandler(.allow)
     }
 
     func windowDidBecomeKey(_ notification: Notification) { refreshStatus() }
