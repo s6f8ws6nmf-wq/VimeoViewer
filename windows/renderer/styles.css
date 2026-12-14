@@ -162,8 +162,6 @@ progress::-webkit-progress-value { background:var(--acc); border-radius:6px; }
 #controls button.icon { min-width:28px; }
 #sharebar input[type=text], #sharebar #shareLink { padding:4px 8px; border-radius:9px; }
 #sharebar #shareLink { flex:1 1 60px; min-width:60px; width:auto; padding:6px 9px; }
-@media (max-width: 1400px) { #sharebar #btnReview .lb, #sharebar #btnSocial .lb { display:none; } }
-@media (max-width: 1180px) { #sharebar #btnCopyLink .lb { display:none; } }
 
 #side { width:420px; display:flex; flex-direction:column; gap:8px; padding:14px 14px 14px 6px; }
 .panel { display:flex; flex-direction:column; gap:6px; padding:10px 12px; min-height:100px; border-radius:14px; font-size:13px;

@@ -1294,7 +1294,7 @@ const Share = {
 };
 $('shareAtTime').onchange = () => Share.refresh();
 $('btnCopyLink').onclick = () => { vv.copy(Share.url()); Share.flash('✓ Odkaz skopírovaný'); };
-$('btnEmbed').onclick = () => {
+const copyEmbed = () => {
   if (!Share.ref) return;
   const r = Share.ref, t = $('shareAtTime').checked ? Player.time : 0;
   const src = `https://player.vimeo.com/video/${r.id}${r.hash ? '?h=' + r.hash : ''}${t >= 1 ? '#t=' + Math.floor(t) + 's' : ''}`;
@@ -1308,7 +1308,8 @@ $('btnQR').onclick = () => {
 };
 $('btnSocial').onclick = async () => {
   const u = encodeURIComponent(Share.url()), t = encodeURIComponent(Video.title || '');
-  const id = await vv.menu([{ id: 'x', label: 'X / Twitter' }, { id: 'fb', label: 'Facebook' }, { id: 'li', label: 'LinkedIn' }, { id: 'mail', label: 'E-mail' }]);
+  const id = await vv.menu([{ id: 'embed', label: 'Kopírovať embed kód' }, '-', { id: 'x', label: 'X / Twitter' }, { id: 'fb', label: 'Facebook' }, { id: 'li', label: 'LinkedIn' }, { id: 'mail', label: 'E-mail' }]);
+  if (id === 'embed') { copyEmbed(); return; }
   const map = { x: `https://twitter.com/intent/tweet?url=${u}&text=${t}`, fb: `https://www.facebook.com/sharer/sharer.php?u=${u}`, li: `https://www.linkedin.com/sharing/share-offsite/?url=${u}`, mail: `mailto:?subject=${t}&body=${u}` };
   if (map[id]) vv.openExternal(map[id]);
 };
@@ -1428,7 +1429,7 @@ const Help = {
       sec('AI zhrnutie', ['Nad prepisom je prepínač: Automatický (titulky z Vimea) | AI prepis (Groq Whisper) | AI zhrnutie.', 'Karta „AI zhrnutie“ → „Zhrnúť video“: AI (Groq Llama) napíše zhrnutie, kľúčové momenty s časmi, kapitoly a postavy/témy. Použije AI prepis, ak existuje, inak automatický prepis. Časy sú klikateľné.', 'Hotové zhrnutie sa uloží; menu ⋯: kopírovať, uložiť .txt, zmazať. Potrebný je ten istý bezplatný Groq kľúč ako pre AI prepis.']) +
       sec('AI prepis (Groq)', ['Karta „AI prepis“: zvoľte jazyk reči (alebo automaticky) a kliknite „Vytvoriť AI prepis“. Zvuk videa prepíše umelá inteligencia Groq (Whisper) aj s presnými časmi.', 'Hotový prepis sa uloží – pri ďalšom otvorení videa sa zobrazí hneď. Funguje klik na vetu, hľadanie, preklad, export a nahratie ako titulky na Vimeo (menu ⋯).', 'Aplikácia má zabudovaný Groq kľúč – funguje hneď. Vlastný kľúč je voliteľný (postup vyššie). Potrebný je prístup k súboru videa.']) +
       sec('Komentáre', ['Časový kód v hlavičke panelu Komentáre ukazuje aktuálny čas videa – kliknutím naň sa video zastaví a pridáte komentár presne k tomuto miestu.', 'Kliknite do poľa komentára – video sa zastaví a zaznamená sa čas (štítok ⏱). Napíšte text a stlačte Pridať alebo Enter. Rovnako Ctrl+K.', 'Pod komentárom: Odpovedať, Upraviť, Zmazať (vlastné komentáre alebo všetky, ak ste vlastník videa).']) +
-      sec('Zdieľanie a menu Video', ['Review link: odkaz, cez ktorý môžu ostatní pozerať a komentovať (kopírovať, e-mail, otvoriť).', 'Menu „Video ▾“: Nahradiť video novým súborom (nová verzia – odkaz aj komentáre ostanú), Stiahnuť, Nahrať titulky, Otvoriť na vimeo.com.', 'Lišta: kopírovať odkaz (aj od aktuálneho času), embed kód, QR kód, sociálne siete.']) +
+      sec('Zdieľanie a menu Video', ['Review link: odkaz, cez ktorý môžu ostatní pozerať a komentovať (kopírovať, e-mail, otvoriť).', 'Menu „Video ▾“: Nahradiť video novým súborom (nová verzia – odkaz aj komentáre ostanú), Stiahnuť, Nahrať titulky, Otvoriť na vimeo.com.', 'Lišta: kopírovať odkaz (aj od aktuálneho času), QR kód, menu Zdieľať (embed kód, sociálne siete).']) +
       sec('Odkazy z iných aplikácií', ['Menu ☰ → Nastavenia → „Nastaviť ako predvolený prehliadač“. Vimeo odkazy sa potom otvoria tu, ostatné vo vašom prehliadači.']) +
       sec('Aktualizácie a problémy', ['Aktualizácie sú automatické: nová verzia sa stiahne na pozadí a dole sa zobrazí „Reštartovať teraz“. Ak nekliknete, nainštaluje sa sama pri zatvorení aplikácie.', '☰ → Diagnostika: zopakujte problém a kliknite „Poslať vývojárovi“ – otvorí sa e-mail s diagnostickým záznamom.', 'Kontakt na vývojára: <a class="ext" data-url="mailto:dusan.domansky@icloud.com">dusan.domansky@icloud.com</a>']) +
       `<div class="btns"><button class="primary" id="mOk">Zavrieť</button></div>`);
