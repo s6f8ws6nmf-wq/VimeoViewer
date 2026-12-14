@@ -80,9 +80,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
             guard let self = self else { return }
             if !self.receivedURLAtLaunch {
-                let w = self.ensureWindow()
-                w.showStart()
-                self.bringToFront()
+                if AppDelegate.useNativeUI {
+                    let w = self.ensureWindow()
+                    w.showStart()
+                    self.bringToFront()
+                } else {
+                    WebShellWindowController.shared.show()
+                    NSApp.activate(ignoringOtherApps: true)
+                }
                 self.askToBecomeDefaultBrowserOnce()
             }
         }
@@ -99,11 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag {
-            let w = ensureWindow()
-            if w.player.currentRef == nil && w.mode == .browse { w.showStart() }
-            bringToFront()
-        }
+        if !flag { showMainWindow(nil) }
         return true
     }
 
@@ -176,7 +177,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func askToBecomeDefaultBrowserOnce() {
         let key = "askedToBecomeDefaultBrowser"
         let fw = BrowserForwarder.shared
-        guard !UserDefaults.standard.bool(forKey: key), !fw.isDefaultBrowser, let win = mainWindow?.window else { return }
+        guard !UserDefaults.standard.bool(forKey: key), !fw.isDefaultBrowser,
+              let win = (AppDelegate.useNativeUI ? mainWindow?.window : (NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible }))) else { return }
         UserDefaults.standard.set(true, forKey: key)
         var browserName = "Safari"
         if let id = fw.currentDefaultBrowserID(), let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
