@@ -137,7 +137,7 @@ progress::-webkit-progress-value { background:var(--acc); border-radius:6px; }
   background:var(--surface); border:1px solid var(--line2); box-shadow:none; min-width:0; }
 #sharebar { flex-wrap:nowrap; overflow:hidden; }
 #controls select { padding:4px 8px; font-size:12px; }
-#cPlay { width:36px; height:36px; justify-content:center; border-radius:50%; background:var(--acc); border-color:var(--acc); color:#fff; }
+#cPlay { flex:none; padding:0; width:36px; height:36px; min-width:36px; min-height:36px; justify-content:center; border-radius:50%; background:var(--acc); border-color:var(--acc); color:#fff; }
 #cPlay:hover { background:var(--acc-d); }
 #cTime { font-variant-numeric:tabular-nums; font-size:12px; white-space:nowrap; }
 #cVol { width:86px; }
@@ -152,20 +152,28 @@ progress::-webkit-progress-value { background:var(--acc); border-radius:6px; }
 .marker.collab { background:var(--acc-l); }
 #shareLink { width:280px; font-size:12px; }
 #shareFeedback { color:var(--ok); font-size:12px; }
-#sharebar { flex-wrap:wrap; row-gap:8px; }
+#sharebar { flex-wrap:nowrap; gap:6px; padding:8px 12px; }
 #sharebar > * { white-space:nowrap; flex:none; }
-#sharebar #shareLink { flex:1 1 180px; min-width:120px; }
+#sharebar button { padding:6px 10px; font-size:12.5px; }
+#sharebar #shareLink { flex:1 1 60px; min-width:60px; width:auto; padding:6px 9px; }
+@media (max-width: 1400px) { #sharebar #btnReview .lb, #sharebar #btnSocial .lb { display:none; } }
+@media (max-width: 1180px) { #sharebar #btnCopyLink .lb { display:none; } }
 
-#side { width:420px; display:flex; flex-direction:column; gap:18px; padding:22px 22px 22px 6px; }
-.panel { display:flex; flex-direction:column; gap:12px; padding:18px 20px; min-height:110px; border-radius:18px;
+#side { width:420px; display:flex; flex-direction:column; gap:12px; padding:22px 18px 22px 6px; }
+.panel { display:flex; flex-direction:column; gap:8px; padding:12px 14px; min-height:110px; border-radius:16px; font-size:13px;
   background:var(--surface); border:1px solid var(--line2); box-shadow:none; }
-#tGroup { flex:60; display:flex; flex-direction:column; gap:16px; min-height:150px; }
+#tGroup { flex:68; display:flex; flex-direction:column; gap:10px; min-height:150px; }
 #tGroup > .panel { flex:1; min-height:0; overflow:hidden; }
 .panel > .scroll { flex:1 1 0; min-height:0; overflow:auto; }
 .panel > .row.small { flex:none; }
 #tGroup > .panel.off { display:none; }
 #aiPanel, #summaryPanel { background:var(--surface); border-color:var(--line); }
-#commentsPanel { flex:40; }
+#commentsPanel { flex:32; }
+.panel select, .panel input { padding:5px 9px; font-size:12.5px; }
+.row.tools { display:flex; gap:6px; align-items:center; }
+.row.tools select { flex:0 1 46%; min-width:0; }
+.row.tools input { flex:1 1 0; min-width:0; }
+#tTrack { width:100%; }
 .tabs { display:flex; gap:2px; padding:3px; border-radius:11px; background:var(--soft); border:1px solid var(--line2); }
 .tabs button { flex:1; min-width:0; display:flex; align-items:center; justify-content:center; gap:5px; padding:6px 4px; font-size:12px;
   border:0; border-radius:9px; background:transparent; color:var(--mut); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -186,7 +194,7 @@ progress::-webkit-progress-value { background:var(--acc); border-radius:6px; }
 .phead { display:flex; align-items:center; gap:8px; font-size:14px; }
 .phead > span[data-i] { color:var(--acc); display:flex; }
 #tList, #cList, #aiList { flex:1; border-top:1px solid var(--line); padding-top:6px; min-height:40px; }
-.cue { padding:5px 8px; border-radius:9px; cursor:pointer; line-height:1.5; color:var(--ink2); transition: background .12s; }
+.cue { padding:3px 8px; border-radius:8px; cursor:pointer; line-height:1.4; color:var(--ink2); transition: background .12s; }
 .cue:hover { background:var(--hover); }
 .cue.cur { background:var(--acc-s); color:var(--ink); box-shadow:inset 3px 0 0 var(--acc); }
 .cue .tc, a.tc { color:var(--acc); font-variant-numeric:tabular-nums; font-size:12px; font-weight:600; margin-right:8px; cursor:pointer; text-decoration:none; }

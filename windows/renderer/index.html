@@ -60,13 +60,13 @@
     </div>
     <div id="sharebar">
       <button id="videoMenu" class="primary"><span data-i="film"></span>Video<span data-i="chev"></span></button>
-      <button id="btnReview"><span data-i="chat"></span>Review link</button>
+      <button id="btnReview" title="Review link"><span data-i="chat"></span><span class="lb">Review link</span></button>
       <input id="shareLink" readonly>
       <label class="small"><input type="checkbox" id="shareAtTime"> od <span id="shareTime">0:00</span></label>
-      <button id="btnCopyLink"><span data-i="link"></span>Kopírovať odkaz</button>
+      <button id="btnCopyLink" title="Kopírovať odkaz"><span data-i="link"></span><span class="lb">Kopírovať odkaz</span></button>
       <button id="btnEmbed" title="Kopírovať embed kód" data-i="code"></button>
       <button id="btnQR" title="QR kód" data-i="qr"></button>
-      <button id="btnSocial"><span data-i="share"></span>Sociálne siete<span data-i="chev"></span></button>
+      <button id="btnSocial" title="Sociálne siete"><span data-i="share"></span><span class="lb">Sociálne siete</span><span data-i="chev"></span></button>
       <span id="shareFeedback"></span>
     </div>
   </div>
@@ -80,8 +80,7 @@
     <div id="transcriptPanel" class="panel">
       <div class="phead"><span data-i="text"></span><b>Prepis</b><div class="spacer"></div><button class="icon" id="tMenu" title="Kopírovať, uložiť, nahrať titulky" data-i="more"></button></div>
       <select id="tTrack" disabled></select>
-      <div class="row"><span class="small">Jazyk:</span><select id="tLang" disabled></select></div>
-      <input id="tSearch" type="search" placeholder="Hľadať v prepise">
+      <div class="row tools"><select id="tLang" disabled title="Jazyk prepisu"></select><input id="tSearch" type="search" placeholder="Hľadať v prepise"></div>
       <div id="tList" class="scroll"></div>
       <div class="row small"><label><input type="checkbox" id="tFollow" checked> Sledovať prehrávanie</label><div class="spacer"></div><span id="tStatus"></span></div>
     </div>
@@ -89,8 +88,7 @@
       <div class="phead"><span data-i="wave"></span><b>AI prepis (Groq)</b><button class="qhelp" id="aiHelp" title="Ako získať a vložiť bezplatný Groq API kľúč">?</button><div class="spacer"></div><button class="icon" id="aiMenu" title="Kopírovať, uložiť, nahrať ako titulky" data-i="more"></button></div>
       <div class="row"><select id="aiSpeech" title="Jazyk, ktorým sa vo videu hovorí"></select><button id="aiGo" class="primary small-btn"><span data-i="sparkles"></span>Vytvoriť AI prepis</button></div>
       <progress id="aiBar" class="hidden" max="1" value="0"></progress>
-      <div class="row"><span class="small">Jazyk:</span><select id="aiLang" disabled></select></div>
-      <input id="aiSearch" type="search" placeholder="Hľadať v AI prepise">
+      <div class="row tools"><select id="aiLang" disabled title="Jazyk prepisu"></select><input id="aiSearch" type="search" placeholder="Hľadať v AI prepise"></div>
       <div id="aiList" class="scroll"></div>
       <div class="row small"><label><input type="checkbox" id="aiFollow" checked> Sledovať prehrávanie</label><div class="spacer"></div><span id="aiStatus"></span></div>
     </div>
