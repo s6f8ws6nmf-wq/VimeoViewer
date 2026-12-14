@@ -1464,5 +1464,33 @@ const Diagnostics = {
   },
 };
 
+// ====================================================== Veľkosť panelov (ťahaním)
+(function () {
+  const side = $('side'), tG = $('tGroup'), cP = $('commentsPanel'), sp = document.querySelector('.splitter');
+  const drag = (el, move, done) => {
+    el.addEventListener('pointerdown', e => {
+      e.preventDefault(); el.setPointerCapture(e.pointerId); el.classList.add('drag');
+      document.body.style.userSelect = 'none';
+      const mv = ev => move(ev);
+      const up = () => { el.classList.remove('drag'); document.body.style.userSelect = ''; el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); done(); };
+      el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up);
+    });
+  };
+  const setH = h => { tG.style.flex = `0 0 ${h}px`; cP.style.flex = '1 1 0'; };
+  const savedH = LS.get('splitH', 0); if (savedH) setH(savedH);
+  if (sp) {
+    drag(sp, e => {
+      const top = tG.getBoundingClientRect().top, total = side.getBoundingClientRect().bottom - top - 40;
+      setH(Math.max(130, Math.min(total - 110, e.clientY - top)));
+    }, () => LS.set('splitH', Math.round(tG.getBoundingClientRect().height)));
+    sp.ondblclick = () => { tG.style.flex = ''; cP.style.flex = ''; LS.set('splitH', 0); };
+  }
+  const grip = document.createElement('div'); grip.id = 'sideResize'; grip.title = 'Ťahaním zmeníte šírku panela'; side.prepend(grip);
+  const savedW = LS.get('sideW', 0); if (savedW) side.style.width = savedW + 'px';
+  drag(grip, e => { side.style.width = Math.max(300, Math.min(720, window.innerWidth - e.clientX)) + 'px'; },
+    () => LS.set('sideW', Math.round(side.getBoundingClientRect().width)));
+  grip.ondblclick = () => { side.style.width = ''; LS.set('sideW', 0); };
+})();
+
 // ====================================================== Štart
 setMode('library');
