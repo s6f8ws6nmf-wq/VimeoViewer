@@ -65,8 +65,10 @@ final class WebShellWindowController: NSWindowController, WKScriptMessageHandler
             webView.loadFileURL(dir.appendingPathComponent("index.html"), allowingReadAccessTo: dir)
         }
         restoreFrame(win)
+        frameReady = true
     }
 
+    private var frameReady = false
     private static let frameKey = "webShellFrame"
 
     /// Okno si pamätá veľkosť aj polohu z posledného zatvorenia (ak je ešte na niektorej obrazovke).
@@ -83,7 +85,7 @@ final class WebShellWindowController: NSWindowController, WKScriptMessageHandler
     }
 
     private func saveFrame() {
-        guard let f = window?.frame, !(window?.styleMask.contains(.fullScreen) ?? false) else { return }
+        guard frameReady, let f = window?.frame, !(window?.styleMask.contains(.fullScreen) ?? false) else { return }
         UserDefaults.standard.set(NSStringFromRect(f), forKey: Self.frameKey)
     }
 
