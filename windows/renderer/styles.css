@@ -271,7 +271,7 @@ mark { background: var(--acc-l); color: var(--ink); border-radius:3px; padding:0
 @media (max-width: 520px) { .seg button { padding:5px 9px; } #btnReview { display:none; } #cTimeBtn { display:none; } }
 @media (max-height: 560px) { #videoCol { min-height:0; } }
 
-.qhelp { width:20px; height:20px; padding:0; border-radius:50%; font-size:12px; font-weight:700; line-height:18px; text-align:center;
+.qhelp { flex:none; display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; min-width:18px; padding:0; border-radius:50%; font-size:11px; font-weight:700; line-height:1; text-align:center;
   background:var(--acc-s); color:var(--acc); border:1px solid var(--acc-s); cursor:pointer; flex:none; }
 .qhelp:hover { background:var(--acc); color:#fff; }
 #modalBox a.ext { color:var(--acc); cursor:pointer; text-decoration:underline; }
@@ -301,3 +301,14 @@ mark { background: var(--acc-l); color: var(--ink); border-radius:3px; padding:0
 .saved { display:flex; align-items:center; gap:8px; padding:10px 12px; border-radius:12px; background:var(--soft); border:1px solid var(--line); }
 #btnLogin.on { color: var(--ok); position:relative; }
 #btnLogin.on::after { content:''; position:absolute; right:4px; bottom:4px; width:7px; height:7px; border-radius:50%; background:var(--ok); box-shadow:0 0 0 2px var(--surface); }
+
+/* Kompaktné ovládacie prvky v paneloch (prepis, komentáre, zhrnutie) */
+.panel button:not(.icon):not(.qhelp), .panel select, .panel input:not([type=checkbox]):not([type=range]) { height:26px; box-sizing:border-box; padding-top:0; padding-bottom:0; font-size:12px; border-radius:8px; }
+.panel button.icon { padding:3px 5px; height:24px; box-sizing:border-box; }
+.panel .small-btn { padding:0 10px; }
+.panel button svg { width:14px; height:14px; }
+.panel select { padding-right:24px; }
+.panel .phead { font-size:13px; min-height:24px; }
+.tabs { padding:2px; border-radius:9px; }
+.tabs button { padding:3px 4px; font-size:12px; border-radius:7px; height:24px; box-sizing:border-box; }
+#cNow.tcbtn { height:24px; box-sizing:border-box; padding:0 8px; }
