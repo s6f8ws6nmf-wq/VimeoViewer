@@ -70,6 +70,9 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         themePopup.action = #selector(themeChanged(_:))
         themePopup.identifier = NSUserInterfaceItemIdentifier("themePopup")
         let themeRow = field("Vzhľad:", themePopup)
+        let uiInfo = UI.wrappingLabel("Nové rozhranie (rovnaké ako vo Windows) je predvolené. Ak ho chcete vypnúť a používať pôvodné natívne okno, zapnite túto voľbu. Zmena sa prejaví pri ďalšom otvorení okna.")
+        let nativeCheck = NSButton(checkboxWithTitle: "Používať pôvodné (natívne) rozhranie", target: self, action: #selector(nativeUIChanged(_:)))
+        nativeCheck.state = AppDelegate.useNativeUI ? .on : .off
 
         let pipInfo = UI.wrappingLabel("Tlačidlo obrazu v obraze je v lište pod videom. Video sa otvorí v malom okne navrchu. Ak je táto voľba zapnutá, vedľa neho zostane aj prepis, ktorý sledujete (Automatický alebo AI prepis), a aktuálny riadok sa zvýrazňuje. Kliknutím na riadok sa video presunie na daný čas.")
         let pipCheck = NSButton(checkboxWithTitle: "Pri obraze v obraze zobrazovať aj prepis", target: self, action: #selector(pipCheckChanged(_:)))
@@ -100,6 +103,8 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         }
         pages = [
             page([sectionTitle("Vzhľad"), themeRow,
+                  UI.separator(),
+                  sectionTitle("Rozhranie"), uiInfo, nativeCheck,
                   UI.separator(),
                   sectionTitle("Odkazy na Vimeo"), linksInfo, defaultRow, browserRow,
                   UI.separator(),
@@ -207,6 +212,10 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         guard i >= 0, i < keys.count else { return }
         UserDefaults.standard.set(keys[i], forKey: "appearance")
         UI.applyAppearance()
+    }
+
+    @objc private func nativeUIChanged(_ sender: NSButton) {
+        UserDefaults.standard.set(sender.state == .on, forKey: "nativeUI")
     }
 
     @objc private func pipCheckChanged(_ sender: NSButton) {
