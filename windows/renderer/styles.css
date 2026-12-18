@@ -318,3 +318,11 @@ mark { background: var(--acc-l); color: var(--ink); border-radius:3px; padding:0
 #videoCol > #timeline #tlHead { top:4px; }
 #videoCol > #timeline .marker { top:4px; }
 #controls #cMute { margin-left:auto; }
+
+/* Celá obrazovka (Mac): okno je na celú obrazovku, zostane video a ovládanie */
+body.fs #toolbar, body.fs #side, body.fs #sharebar { display:none; }
+body.fs .view { height:100%; }
+body.fs #videoCol { padding:0; gap:0; }
+body.fs #playerBox { border-radius:0; box-shadow:none; }
+body.fs #controls { border-radius:0; border-width:1px 0 0 0; }
+body.fs #videoCol > #timeline { margin:0 6px; }

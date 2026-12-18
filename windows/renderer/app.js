@@ -610,8 +610,9 @@ $('cMute').onclick = () => { const v = Controls.muted ? (Controls.lastVol || 1) 
 $('cRate').onchange = e => Player.p && Player.p.setPlaybackRate(parseFloat(e.target.value)).catch(() => toast('Rýchlosť pre toto video nie je dostupná'));
 $('cCC').onchange = e => { if (!Player.p) return; const v = e.target.value; if (!v) Player.p.disableTextTrack().catch(() => {}); else { const [l, k] = v.split('|'); Player.p.enableTextTrack(l, k).catch(() => {}); } };
 $('cQuality').onchange = e => Player.p && Player.p.setQuality(e.target.value).catch(() => toast('Kvalitu nie je možné zmeniť'));
-$('cPip').onclick = () => Player.p && Player.p.requestPictureInPicture().catch(() => toast('Obraz v obraze nie je dostupný'));
-$('cFull').onclick = () => Player.p && Player.p.requestFullscreen().catch(() => document.documentElement.requestFullscreen());
+$('cPip').onclick = async () => { if (vv.pip) { if (!await vv.pip()) toast('Obraz v obraze nie je dostupný'); return; } Player.p && Player.p.requestPictureInPicture().catch(() => toast('Obraz v obraze nie je dostupný')); };
+$('cFull').onclick = () => { if (vv.fullscreen) { vv.fullscreen(); return; } Player.p && Player.p.requestFullscreen().catch(() => document.documentElement.requestFullscreen()); };
+vv.on('fullscreen', on => document.body.classList.toggle('fs', !!on));
 
 const Timeline = {
   markers: [],

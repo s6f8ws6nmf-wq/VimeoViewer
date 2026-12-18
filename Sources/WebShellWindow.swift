@@ -9,6 +9,7 @@ final class WebShellWindowController: NSWindowController, WKScriptMessageHandler
     private var webView: WKWebView!
     private var selectedMenuID: String?
     private var loaded = false
+    private var playerFrame: WKFrameInfo?
     private var pendingRefs: [[String: Any]] = []
 
     private static let shim = """
@@ -30,11 +31,12 @@ final class WebShellWindowController: NSWindowController, WKScriptMessageHandler
       var names = ['api','resetSession','login','logout','playerTracks','fetchText','lastTrackURL','openExternal','openBrowse','route',
         'copy','chooseFiles','readFile','writeTemp','saveText','upload','download','transferCancel','transferShow','transfersClear',
         'uploadSubtitles','translate','settingsGet','settingsSet','diag','diagLog','diagClear','emailDeveloper','checkUpdates',
-        'defaultBrowserStatus','makeDefaultBrowser','appInfo','menu','aiTranscribe','aiSummarize','updateRestart'];
+        'defaultBrowserStatus','makeDefaultBrowser','appInfo','menu','aiTranscribe','aiSummarize','updateRestart','pip','fullscreen'];
       var vv = {};
       names.forEach(function (k) { vv[k] = function () { return call.apply(null, [k].concat(Array.prototype.slice.call(arguments))); }; });
       vv.on = function (ch, cb) { (listeners[ch] = listeners[ch] || []).push(cb); };
       window.vv = vv;
+      try { if (window.top !== window && /(^|\\.)vimeo\\.com$/.test(location.hostname)) window.webkit.messageHandlers.vv.postMessage({ id: -1, m: 'playerFrame', a: [] }); } catch (e) {}
     })();
     """
 
@@ -45,6 +47,7 @@ final class WebShellWindowController: NSWindowController, WKScriptMessageHandler
         win.title = "Vimeo Viewer"
         win.titlebarAppearsTransparent = false
         win.isReleasedWhenClosed = false
+        win.collectionBehavior.insert(.fullScreenPrimary)
         win.minSize = NSSize(width: 720, height: 480)
         super.init(window: win)
         win.delegate = self
@@ -89,6 +92,8 @@ final class WebShellWindowController: NSWindowController, WKScriptMessageHandler
         UserDefaults.standard.set(NSStringFromRect(f), forKey: Self.frameKey)
     }
 
+    func windowDidEnterFullScreen(_ notification: Notification) { emit("fullscreen", [true]) }
+    func windowDidExitFullScreen(_ notification: Notification) { emit("fullscreen", [false]); saveFrame() }
     func windowDidResize(_ notification: Notification) { saveFrame() }
     func windowDidMove(_ notification: Notification) { saveFrame() }
     func windowWillClose(_ notification: Notification) { saveFrame() }
@@ -156,6 +161,7 @@ final class WebShellWindowController: NSWindowController, WKScriptMessageHandler
 
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any], let id = body["id"] as? Int, let m = body["m"] as? String else { return }
+        if m == "playerFrame" { if !message.frameInfo.isMainFrame { playerFrame = message.frameInfo }; return }
         let a = body["a"] as? [Any] ?? []
         handle(m, a) { [weak self] ok, value in self?.reply(id, ok: ok, value: value) }
     }
@@ -194,6 +200,25 @@ final class WebShellWindowController: NSWindowController, WKScriptMessageHandler
             let body = a.count > 2 ? a[2] as? [String: Any] : nil
             VimeoAPI.shared.apiRequest(path, method: method, body: body) { [weak self] r in
                 done(true, self?.apiResult(r) ?? [:])
+            }
+
+        case "fullscreen":
+            window?.toggleFullScreen(nil)
+            done(true, true)
+
+        case "pip":
+            // Obraz v obraze pre prehrávač Vimea (iframe): vyvolá sa priamo vo vnútri rámca prehrávača.
+            guard let f = playerFrame else { done(true, false); return }
+            let js = """
+            (function () {
+              var v = document.querySelector('video');
+              if (!v || !v.webkitSetPresentationMode) return false;
+              v.webkitSetPresentationMode(v.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture');
+              return true;
+            })()
+            """
+            webView.evaluateJavaScript(js, in: f, in: .page) { r in
+                if case .success(let v) = r, (v as? Bool) == true { done(true, true) } else { done(true, false) }
             }
 
         case "resetSession":
