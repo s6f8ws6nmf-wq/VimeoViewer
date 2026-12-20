@@ -133,14 +133,14 @@ const Account = {
     $('mOk').onclick = () => Modal.close();
     $('aOut').onclick = async () => { Modal.close(); await vv.logout(); this.setUser(null); toast('Odhlásené'); Library.reloadAll(); };
   },
-  // Viac účtov (najviac 5): zoznam, prepnutie, pridanie, odstránenie.
+  // Viac účtov: zoznam, prepnutie, pridanie, odstránenie.
   async accountsModal() {
     const L = await vv.accountsList();
     const rows = (L.accounts || []).map(a => `<div class="acc${a.id === L.active ? ' cur' : ''}" data-id="${esc(a.id)}"><span class="ad"></span><span class="an">${esc(a.name)}</span>${a.id === L.active ? '<span class="small ok">aktívny</span>' : ''}<button class="icon adel" data-del="${esc(a.id)}" title="Odstrániť účet z aplikácie">✕</button></div>`).join('');
-    const n = (L.accounts || []).length, max = L.max || 5;
+    const n = (L.accounts || []).length;
     Modal.open(`<h2>Vimeo účty</h2><div id="accList">${rows || '<p class="small">Zatiaľ nie ste prihlásený.</p>'}</div>
-      <p class="small">Pripojené účty: ${n} z ${max}. Kliknutím na účet naň prepnete.</p>
-      <div class="btns">${this.name ? '<button id="aOut">Odhlásiť aktívny</button>' : ''}<button id="aAdd"${n >= max ? ' disabled' : ''}>Pridať účet</button><button class="primary" id="mOk">Zavrieť</button></div>`);
+      <p class="small">Pripojené účty: ${n}. Kliknutím na účet naň prepnete.</p>
+      <div class="btns">${this.name ? '<button id="aOut">Odhlásiť aktívny</button>' : ''}<button id="aAdd">Pridať účet</button><button class="primary" id="mOk">Zavrieť</button></div>`);
     $('mOk').onclick = () => Modal.close();
     $('accList').onclick = async e => {
       const del = e.target.closest('[data-del]'), row = e.target.closest('.acc');

@@ -461,10 +461,9 @@ ipcMain.handle('logout', async () => {
   return true;
 });
 
-// ---------- Viac Vimeo účtov (najviac 5) ----------
+// ---------- Viac Vimeo účtov (bez obmedzenia počtu) ----------
 // Prihlásenie je v cookies vimeo.com. Každému účtu uložíme jeho cookies a pri prepnutí ich vymeníme.
 // Súbor accounts.json je šifrovaný cez Windows (safeStorage), ak je dostupný.
-const MAX_ACCOUNTS = 5;
 const accountsFile = () => path.join(app.getPath('userData'), 'accounts.json');
 let accData = null;
 function accLoad() {
@@ -510,13 +509,12 @@ async function snapshotActive() {
   if (cks.length) a.cookies = cks.map(slimCookie);
   accSave();
 }
-const accList = () => { const d = accLoad(); return { accounts: d.accounts.map(a => ({ id: a.id, name: a.name })), active: d.active, max: MAX_ACCOUNTS }; };
+const accList = () => { const d = accLoad(); return { accounts: d.accounts.map(a => ({ id: a.id, name: a.name })), active: d.active }; };
 ipcMain.handle('accounts-list', () => accList());
 ipcMain.handle('account-save', async (e, name) => {
   const d = accLoad(), cks = (await vimeoCookies()).map(slimCookie);
   let a = d.accounts.find(x => x.name === name), error = null;
   if (a) { a.cookies = cks; d.active = a.id; }
-  else if (d.accounts.length >= MAX_ACCOUNTS) error = `Je pripojených už ${MAX_ACCOUNTS} účtov. Niektorý najprv odstráňte.`;
   else { a = { id: require('crypto').randomUUID(), name, cookies: cks }; d.accounts.push(a); d.active = a.id; }
   accSave();
   return { ...accList(), error };
@@ -530,7 +528,6 @@ ipcMain.handle('account-switch', async (e, id) => {
 });
 ipcMain.handle('account-add', async () => {
   const d = accLoad();
-  if (d.accounts.length >= MAX_ACCOUNTS) return `Je pripojených už ${MAX_ACCOUNTS} účtov. Niektorý najprv odstráňte.`;
   await snapshotActive(); await clearVimeoCookies(); d.active = null; accSave(); jwt = null;
   return null;
 });

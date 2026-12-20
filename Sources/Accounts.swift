@@ -1,11 +1,10 @@
 import Foundation
 import WebKit
 
-/// Viac Vimeo účtov (najviac 5). Prihlásenie je v cookies vimeo.com; každému účtu si uložíme jeho cookies
+/// Viac Vimeo účtov (bez obmedzenia počtu). Prihlásenie je v cookies vimeo.com; každému účtu si uložíme jeho cookies
 /// a pri prepnutí ich vymeníme. Súbor je v ~/Library/Application Support/Vimeo Viewer/accounts.json (len pre používateľa).
 final class AccountStore {
     static let shared = AccountStore()
-    static let maxAccounts = 5
 
     struct Ck: Codable {
         var name: String, value: String, domain: String, path: String
@@ -78,7 +77,7 @@ final class AccountStore {
     // MARK: Rozhranie
 
     func list() -> [String: Any] {
-        ["accounts": data.accounts.map { ["id": $0.id, "name": $0.name] }, "active": data.active ?? NSNull(), "max": Self.maxAccounts]
+        ["accounts": data.accounts.map { ["id": $0.id, "name": $0.name] }, "active": data.active ?? NSNull()]
     }
 
     /// Uloží aktuálne prihlásenie ako účet `name` (nový alebo existujúci). Vráti chybu pri prekročení limitu.
@@ -90,7 +89,6 @@ final class AccountStore {
                 self.data.accounts[i].cookies = cks
                 self.data.active = self.data.accounts[i].id
             } else {
-                guard self.data.accounts.count < Self.maxAccounts else { completion("Je pripojených už \(Self.maxAccounts) účtov. Niektorý najprv odstráňte."); return }
                 let acc = Acc(id: UUID().uuidString, name: name, cookies: cks)
                 self.data.accounts.append(acc)
                 self.data.active = acc.id
@@ -126,7 +124,6 @@ final class AccountStore {
 
     /// Príprava na prihlásenie ďalšieho účtu: uloží aktuálny a vymaže cookies.
     func beginAdd(completion: @escaping (String?) -> Void) {
-        if data.accounts.count >= Self.maxAccounts { completion("Je pripojených už \(Self.maxAccounts) účtov. Niektorý najprv odstráňte."); return }
         snapshotActive { [weak self] in
             self?.clearCookies {
                 self?.data.active = nil
