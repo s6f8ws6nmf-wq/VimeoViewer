@@ -3,7 +3,7 @@ import WebKit
 
 /// Vlastné prihlasovacie okno – nezávisí od vykreslenia stránky vimeo.com/log_in.
 /// Prihlásenie prebehne požiadavkou z pozadia (rovnaká relácia/cookies ako zvyšok aplikácie).
-final class LoginWindowController: NSWindowController, WKScriptMessageHandler, WKNavigationDelegate, NSWindowDelegate {
+final class LoginWindowController: NSWindowController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
     var onLoggedIn: (() -> Void)?
     var onOpenWebLogin: (() -> Void)?
 
@@ -191,6 +191,7 @@ final class LoginWindowController: NSWindowController, WKScriptMessageHandler, W
 
     private var webLoginWindow: NSWindow?
     private var webLoginView: WKWebView?
+    private var webTitleObs: NSKeyValueObservation?
 
     /// Prihlásenie priamo na vimeo.com/log_in (podporuje overovací kód, Google, Apple…). Rovnaké cookies ako zvyšok appky.
     @objc private func openWeb() {
@@ -198,6 +199,8 @@ final class LoginWindowController: NSWindowController, WKScriptMessageHandler, W
             let cfg = WebKitFactory.configuration()
             let v = WKWebView(frame: NSRect(x: 0, y: 0, width: 520, height: 700), configuration: cfg)
             v.navigationDelegate = self
+            v.uiDelegate = self
+            v.allowsBackForwardNavigationGestures = true
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 700),
                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
             w.isReleasedWhenClosed = false
@@ -206,10 +209,40 @@ final class LoginWindowController: NSWindowController, WKScriptMessageHandler, W
             w.center()
             webLoginWindow = w
             webLoginView = v
+            webTitleObs = v.observe(\.title, options: [.new]) { [weak w] view, _ in
+                if let t = view.title, !t.isEmpty { w?.title = "Vimeo – \(t)" }
+            }
         }
         webLoginView?.load(URLRequest(url: URL(string: "https://vimeo.com/log_in")!))
         webLoginWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    // Vyskakovacie okná (Google/Apple prihlásenie) otvoríme v tom istom okne.
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if webView === webLoginView, navigationAction.targetFrame == nil, let u = navigationAction.request.url { webView.load(URLRequest(url: u)) }
+        return nil
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        guard webView === webLoginView else { return }
+        Diagnostics.shared.log("Prihlásenie (web)", "zlyhalo načítanie \(webView.url?.absoluteString ?? "?"): \(error.localizedDescription)")
+        webLoginWindow?.title = "Vimeo – chyba: \(error.localizedDescription)"
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        guard webView === webLoginView else { return }
+        Diagnostics.shared.log("Prihlásenie (web)", "chyba stránky \(webView.url?.absoluteString ?? "?"): \(error.localizedDescription)")
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if webView === webLoginView, let r = navigationResponse.response as? HTTPURLResponse, navigationResponse.isForMainFrame {
+            Diagnostics.shared.log("Prihlásenie (web)", "HTTP \(r.statusCode) \(r.url?.absoluteString ?? "")")
+            if r.statusCode >= 400 { webLoginWindow?.title = "Vimeo – chyba HTTP \(r.statusCode)" }
+        }
+        decisionHandler(.allow)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
