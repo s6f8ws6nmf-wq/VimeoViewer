@@ -80,7 +80,6 @@ const Nav = {
 };
 $('tabLibrary').onclick = () => { setMode('library'); Nav.update(); };
 $('tabVideo').onclick = () => { setMode('video'); Nav.update(); };
-$('btnSettings').onclick = () => Settings.show();
 $('btnBack').onclick = () => Nav.back();
 $('btnFwd').onclick = () => Nav.forward();
 $('btnReload').onclick = () => { if (mode === 'library') Library.reload(); else if (Video.ref) Video.open({ ...Video.ref }, Player.time); };
@@ -96,7 +95,7 @@ $('btnMenu').onclick = async () => {
   const id = await vv.menu([
     { id: 'home', label: 'Domov (úvod knižnice)' }, { id: 'account', label: Account.name ? `Účet: ${Account.name}…` : 'Prihlásiť sa do Vimea…' }, { id: 'browse', label: 'Prehliadať vimeo.com v Safari / prehliadači' }, '-',
     { id: 'upload', label: 'Nahrať video… (Ctrl+U)' }, { id: 'transfers', label: 'Prenosy (nahrávanie a sťahovanie)' }, '-',
-    { id: 'updates', label: 'Skontrolovať aktualizácie…' }, { id: 'logout', label: 'Odhlásiť sa' }, '-',
+    { id: 'settings', label: 'Nastavenia…' }, { id: 'updates', label: 'Skontrolovať aktualizácie…' }, { id: 'logout', label: 'Odhlásiť sa' }, '-',
     { id: 'help', label: 'Návod k aplikácii (F1)' }, { id: 'diag', label: 'Diagnostika…' }, { id: 'senddiag', label: 'Poslať diagnostiku vývojárovi…' }, { id: 'mail', label: 'Napísať vývojárovi…' }, { id: 'about', label: 'O aplikácii' }]);
   ({ home: () => { setMode('library'); Library.goRoot(); }, account: () => Account.click(), browse: () => vv.openBrowse('https://vimeo.com/'),
      logout: () => Account.logout(), upload: () => { setMode('library'); Library.upload(); },
@@ -1538,23 +1537,23 @@ const Help = {
     Modal.open(`<h2>Vimeo Viewer – návod</h2>` +
       sec('Inštalácia a nastavenie', [
         'Spustite <code>VimeoViewer-Setup.exe</code>. Windows ukáže modré okno „Systém Windows ochránil váš počítač“, lebo aplikácia nie je podpísaná certifikátom. Kliknite <b>Ďalšie informácie → Spustiť aj tak</b>. Inštalácia prebehne sama a vytvorí odkaz na ploche aj v ponuke Štart.',
-        'Prihláste sa cez menu ☰ → Prihlásiť sa do Vimea. Funguje aj prihlásenie cez Google.',
-        'Aby sa odkazy na Vimeo z PowerPointu, PDF alebo Outlooku otvárali v aplikácii, otvorte <b>☰ → Nastavenia → Nastaviť ako predvolený prehliadač</b>. V Nastaveniach Windows potom pri <b>HTTP</b> a <b>HTTPS</b> vyberte <b>Vimeo Viewer</b>. Ostatné odkazy aplikácia pošle do vášho pôvodného prehliadača.',
-        'Windows verzia má rovnaké funkcie ako Mac verzia. Menu je pod ikonou ☰ pred adresným riadkom, Nastavenia sú ozubené koleso vpravo hore (Prenosy, Návod cez F1, Diagnostika, Aktualizácie). Obraz v obraze funguje, keďže aplikácia beží na Chrome. Ďalšie verzie sa aktualizujú samy.',
+        'Prihláste sa cez menu vpravo hore → Prihlásiť sa do Vimea. Funguje aj prihlásenie cez Google.',
+        'Aby sa odkazy na Vimeo z PowerPointu, PDF alebo Outlooku otvárali v aplikácii, otvorte <b>menu vpravo hore → Nastavenia → Nastaviť ako predvolený prehliadač</b>. V Nastaveniach Windows potom pri <b>HTTP</b> a <b>HTTPS</b> vyberte <b>Vimeo Viewer</b>. Ostatné odkazy aplikácia pošle do vášho pôvodného prehliadača.',
+        'Windows verzia má rovnaké funkcie ako Mac verzia. Menu je pod ikonou posuvníkov úplne vpravo hore (Nastavenia, Prenosy, Návod cez F1, Diagnostika, Aktualizácie). Obraz v obraze funguje, keďže aplikácia beží na Chrome. Ďalšie verzie sa aktualizujú samy.',
       ]) +
-      sec('Úvod', ['Hore prepínate Knižnica (Ctrl+1) a Video (Ctrl+2); šípky ‹ › idú späť a dopredu. V menu ☰ nájdete Domov, účet a prehliadanie vimeo.com. Obnoviť je v pravej časti adresného riadku.', 'Do adresného riadku vložte odkaz na Vimeo, číslo videa alebo hľadaný výraz.']) +
-      sec('Prihlásenie', ['Menu ☰ → Prihlásiť sa do Vimea (aj cez Google/Apple). Po prihlásení sa okno samo zavrie.', 'Prihlásenie je potrebné pre knižnicu, komentáre, nahrávanie a sťahovanie.']) +
+      sec('Úvod', ['Hore prepínate Knižnica (Ctrl+1) a Video (Ctrl+2); šípky ‹ › idú späť a dopredu. V menu vpravo hore nájdete Domov, účet a prehliadanie vimeo.com. Obnoviť je v pravej časti adresného riadku.', 'Do adresného riadku vložte odkaz na Vimeo, číslo videa alebo hľadaný výraz.']) +
+      sec('Prihlásenie', ['Menu (posuvníky vpravo hore) → Prihlásiť sa do Vimea (aj cez Google/Apple). Po prihlásení sa okno samo zavrie.', 'Prihlásenie je potrebné pre knižnicu, komentáre, nahrávanie a sťahovanie.']) +
       sec('Knižnica', ['Vľavo je strom priečinkov – ▸ rozbalí podpriečinky, kliknutím priečinok otvoríte.', 'Presun: chyťte dlaždicu videa alebo priečinka a pustite ju na priečinok v mriežke alebo v strome. Alebo pravý klik → „Presunúť do priečinka…“. Pravý klik → „Premenovať…“. Tlačidlo „Nový priečinok“ vytvorí priečinok v otvorenom mieste.', 'Nahratie: „Nahrať video…“ → vyberte súbory → zadajte názov každého videa a vyberte priečinok, kam sa nahrá.', 'Hľadanie (pole hore alebo adresný riadok) nájde videá aj priečinky už počas písania.', 'Vpravo je mriežka: priečinky, potom videá. Cesta hore slúži na návrat, ‹ ide o úroveň vyššie.', 'Obľúbené: ☆ pri ceste alebo pravý klik na priečinok. Obľúbené sú navrchu bočného panela.', 'Pravý klik na video: Otvoriť, Stiahnuť, Kopírovať odkaz. „Nahrať video…“ (Ctrl+U) nahrá videá do otvoreného priečinka.']) +
       sec('Video a ovládanie', ['Ovládanie je v lište pod videom: prehrať/pauza (Ctrl+Enter), ±10 s, čas, časová os, hlasitosť, rýchlosť, titulky (CC), kvalita, obraz v obraze, celá obrazovka.', 'Bodky na časovej osi sú komentáre – oranžové od kolaborátorov, modré s časom v texte. Prejdite myšou pre text, kliknite pre skok.']) +
       sec('Prepis', ['Prepis sa načíta automaticky. Kliknutím na vetu pretočíte video, aktuálna veta sa zvýrazňuje.', '„Jazyk“: originál alebo preklad (slovenčina, čeština, angličtina…). Voľbu si aplikácia pamätá.', 'Menu ⋯: kopírovať, uložiť .txt / .srt, nahrať vlastné titulky na Vimeo. Hľadanie: Ctrl+F.']) +
       sec('AI prepis – ako sa pripojiť ku Groq (API kľúč)', [
         'AI prepis aj AI zhrnutie používajú službu <b>Groq</b>. Aplikácia má <b>zabudovaný kľúč</b>, takže všetko funguje hneď. Vlastný <b>API kľúč</b> (zadarmo, bez platobnej karty) potrebujete len ak chcete používať svoj účet alebo zabudovaný kľúč narazí na limit.',
-        '<b>1. Otvorte Groq:</b> <a class="ext" data-url="https://console.groq.com/keys">console.groq.com/keys</a> (alebo tlačidlo „Získať kľúč“ v ☰ → Nastavenia).',
+        '<b>1. Otvorte Groq:</b> <a class="ext" data-url="https://console.groq.com/keys">console.groq.com/keys</a> (alebo tlačidlo „Získať kľúč“ v menu → Nastavenia).',
         '<b>2. Prihláste sa / zaregistrujte:</b> kliknite <b>Sign in</b> (alebo <b>Sign up</b>) a zvoľte <b>Continue with Google</b>, GitHub alebo e-mail. Pri e-maile vám príde prihlasovací odkaz/kód – otvorte ho.',
         '<b>3. API Keys:</b> po prihlásení otvorte v ľavom menu <b>API Keys</b> (adresa console.groq.com/keys).',
         '<b>4. Vytvorte kľúč:</b> kliknite <b>Create API Key</b>, ako názov napíšte napr. <i>Vimeo Viewer</i> a potvrďte <b>Submit</b>.',
         '<b>5. Skopírujte kľúč:</b> zobrazí sa dlhý text začínajúci <code>gsk_</code>. Kliknite na ikonu kopírovania (alebo ho označte a Ctrl+C). <b>Groq ho ukáže iba raz</b> – ak ho stratíte, jednoducho vytvorte nový.',
-        '<b>6. Vložte kľúč do aplikácie:</b> ☰ (pred adresným riadkom) → <b>Nastavenia</b> → záložka <b>AI a prepis</b> → <b>Použiť vlastný kľúč…</b> → vložte <b>Ctrl+V</b> → <b>Uložiť</b>. Uložený kľúč sa potom ukáže len ako „✓ Používa sa váš kľúč“ s tlačidlami Zmeniť / Odstrániť.',
+        '<b>6. Vložte kľúč do aplikácie:</b> menu vpravo hore → <b>Nastavenia</b> → záložka <b>AI a prepis</b> → <b>Použiť vlastný kľúč…</b> → vložte <b>Ctrl+V</b> → <b>Uložiť</b>. Uložený kľúč sa potom ukáže len ako „✓ Používa sa váš kľúč“ s tlačidlami Zmeniť / Odstrániť.',
         '<b>7. Hotovo:</b> otvorte video → panel Prepis → karta <b>AI prepis</b> → zvoľte jazyk reči (alebo automaticky) → <b>Vytvoriť AI prepis</b>. Potom môžete v karte <b>AI zhrnutie</b> kliknúť <b>Zhrnúť video</b>.',
         '<b>Limity:</b> bezplatný účet má limit na množstvo zvuku a textu za hodinu/deň. Pri jeho dosiahnutí aplikácia chvíľu počká a pokračuje sama; pri veľmi dlhých videách to môže trvať dlhšie.',
         '<b>Problémy:</b> „Neplatný Groq API kľúč“ – kľúč je zle skopírovaný (chýba časť alebo je navyše medzera), vytvorte nový a vložte ho znova. „Súbor videa nie je dostupný“ – musíte byť prihlásený a mať k videu prístup (vlastník/tím alebo povolené sťahovanie).',
@@ -1564,7 +1563,7 @@ const Help = {
       sec('AI prepis (Groq)', ['Karta „AI prepis“: zvoľte jazyk reči (alebo automaticky) a kliknite „Vytvoriť AI prepis“. Zvuk videa prepíše umelá inteligencia Groq (Whisper) aj s presnými časmi.', 'Hotový prepis sa uloží – pri ďalšom otvorení videa sa zobrazí hneď. Funguje klik na vetu, hľadanie, preklad, export a nahratie ako titulky na Vimeo (menu ⋯).', 'Aplikácia má zabudovaný Groq kľúč – funguje hneď. Vlastný kľúč je voliteľný (postup vyššie). Potrebný je prístup k súboru videa.']) +
       sec('Komentáre', ['Časový kód v hlavičke panelu Komentáre ukazuje aktuálny čas videa – kliknutím naň sa video zastaví a pridáte komentár presne k tomuto miestu.', 'Kliknite do poľa komentára – video sa zastaví a zaznamená sa čas (štítok ⏱). Napíšte text a stlačte Pridať alebo Enter. Rovnako Ctrl+K.', 'Pod komentárom: Odpovedať, Upraviť, Zmazať (vlastné komentáre alebo všetky, ak ste vlastník videa).']) +
       sec('Zdieľanie a menu Video', ['Review link: odkaz, cez ktorý môžu ostatní pozerať a komentovať (kopírovať, e-mail, otvoriť).', 'Menu „Video ▾“: Nahradiť video novým súborom (nová verzia – odkaz aj komentáre ostanú), Stiahnuť, Nahrať titulky, Otvoriť na vimeo.com.', 'Lišta: kopírovať odkaz (aj od aktuálneho času), QR kód, menu Zdieľať (embed kód, sociálne siete).']) +
-      sec('Odkazy z iných aplikácií', ['Menu ☰ → Nastavenia → „Nastaviť ako predvolený prehliadač“. Vimeo odkazy sa potom otvoria tu, ostatné vo vašom prehliadači.']) +
+      sec('Odkazy z iných aplikácií', ['Menu (posuvníky vpravo hore) → Nastavenia → „Nastaviť ako predvolený prehliadač“. Vimeo odkazy sa potom otvoria tu, ostatné vo vašom prehliadači.']) +
       sec('Aktualizácie a problémy', ['Aktualizácie sú automatické: nová verzia sa stiahne na pozadí a dole sa zobrazí „Reštartovať teraz“. Ak nekliknete, nainštaluje sa sama pri zatvorení aplikácie.', '☰ → Diagnostika: zopakujte problém a kliknite „Poslať vývojárovi“ – otvorí sa e-mail s diagnostickým záznamom.', 'Kontakt na vývojára: <a class="ext" data-url="mailto:dusan.domansky@icloud.com">dusan.domansky@icloud.com</a>']) +
       `<div class="btns"><button class="primary" id="mOk">Zavrieť</button></div>`);
     $('mOk').onclick = () => Modal.close();
