@@ -1538,9 +1538,9 @@ const Help = {
     Modal.open(`<h2>Vimeo Viewer – návod</h2>` +
       sec('Inštalácia a nastavenie', [
         'Spustite <code>VimeoViewer-Setup.exe</code>. Windows ukáže modré okno „Systém Windows ochránil váš počítač“, lebo aplikácia nie je podpísaná certifikátom. Kliknite <b>Ďalšie informácie → Spustiť aj tak</b>. Inštalácia prebehne sama a vytvorí odkaz na ploche aj v ponuke Štart.',
-        'Prihláste sa cez menu ☰ vľavo hore → Prihlásiť sa do Vimea. Funguje aj prihlásenie cez Google.',
+        'Prihláste sa cez menu ☰ → Prihlásiť sa do Vimea. Funguje aj prihlásenie cez Google.',
         'Aby sa odkazy na Vimeo z PowerPointu, PDF alebo Outlooku otvárali v aplikácii, otvorte <b>☰ → Nastavenia → Nastaviť ako predvolený prehliadač</b>. V Nastaveniach Windows potom pri <b>HTTP</b> a <b>HTTPS</b> vyberte <b>Vimeo Viewer</b>. Ostatné odkazy aplikácia pošle do vášho pôvodného prehliadača.',
-        'Windows verzia má rovnaké funkcie ako Mac verzia. Menu je pod ikonou ☰ vľavo hore, Nastavenia sú ozubené koleso vpravo hore (Prenosy, Návod cez F1, Diagnostika, Aktualizácie). Obraz v obraze funguje, keďže aplikácia beží na Chrome. Ďalšie verzie sa aktualizujú samy.',
+        'Windows verzia má rovnaké funkcie ako Mac verzia. Menu je pod ikonou ☰ pred adresným riadkom, Nastavenia sú ozubené koleso vpravo hore (Prenosy, Návod cez F1, Diagnostika, Aktualizácie). Obraz v obraze funguje, keďže aplikácia beží na Chrome. Ďalšie verzie sa aktualizujú samy.',
       ]) +
       sec('Úvod', ['Hore prepínate Knižnica (Ctrl+1) a Video (Ctrl+2); šípky ‹ › idú späť a dopredu. V menu ☰ nájdete Domov, účet a prehliadanie vimeo.com. Obnoviť je v pravej časti adresného riadku.', 'Do adresného riadku vložte odkaz na Vimeo, číslo videa alebo hľadaný výraz.']) +
       sec('Prihlásenie', ['Menu ☰ → Prihlásiť sa do Vimea (aj cez Google/Apple). Po prihlásení sa okno samo zavrie.', 'Prihlásenie je potrebné pre knižnicu, komentáre, nahrávanie a sťahovanie.']) +
@@ -1554,7 +1554,7 @@ const Help = {
         '<b>3. API Keys:</b> po prihlásení otvorte v ľavom menu <b>API Keys</b> (adresa console.groq.com/keys).',
         '<b>4. Vytvorte kľúč:</b> kliknite <b>Create API Key</b>, ako názov napíšte napr. <i>Vimeo Viewer</i> a potvrďte <b>Submit</b>.',
         '<b>5. Skopírujte kľúč:</b> zobrazí sa dlhý text začínajúci <code>gsk_</code>. Kliknite na ikonu kopírovania (alebo ho označte a Ctrl+C). <b>Groq ho ukáže iba raz</b> – ak ho stratíte, jednoducho vytvorte nový.',
-        '<b>6. Vložte kľúč do aplikácie:</b> ☰ (vľavo hore) → <b>Nastavenia</b> → záložka <b>AI a prepis</b> → <b>Použiť vlastný kľúč…</b> → vložte <b>Ctrl+V</b> → <b>Uložiť</b>. Uložený kľúč sa potom ukáže len ako „✓ Používa sa váš kľúč“ s tlačidlami Zmeniť / Odstrániť.',
+        '<b>6. Vložte kľúč do aplikácie:</b> ☰ (pred adresným riadkom) → <b>Nastavenia</b> → záložka <b>AI a prepis</b> → <b>Použiť vlastný kľúč…</b> → vložte <b>Ctrl+V</b> → <b>Uložiť</b>. Uložený kľúč sa potom ukáže len ako „✓ Používa sa váš kľúč“ s tlačidlami Zmeniť / Odstrániť.',
         '<b>7. Hotovo:</b> otvorte video → panel Prepis → karta <b>AI prepis</b> → zvoľte jazyk reči (alebo automaticky) → <b>Vytvoriť AI prepis</b>. Potom môžete v karte <b>AI zhrnutie</b> kliknúť <b>Zhrnúť video</b>.',
         '<b>Limity:</b> bezplatný účet má limit na množstvo zvuku a textu za hodinu/deň. Pri jeho dosiahnutí aplikácia chvíľu počká a pokračuje sama; pri veľmi dlhých videách to môže trvať dlhšie.',
         '<b>Problémy:</b> „Neplatný Groq API kľúč“ – kľúč je zle skopírovaný (chýba časť alebo je navyše medzera), vytvorte nový a vložte ho znova. „Súbor videa nie je dostupný“ – musíte byť prihlásený a mať k videu prístup (vlastník/tím alebo povolené sťahovanie).',
