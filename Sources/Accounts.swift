@@ -145,4 +145,72 @@ final class AccountStore {
             completion()
         }
     }
+
+    // MARK: API v mene iného účtu (z uložených cookies)
+
+    private var jwtCache: [String: (jwt: String, at: Date)] = [:]
+    private lazy var plainSession: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.httpShouldSetCookies = false
+        c.httpCookieAcceptPolicy = .never
+        c.timeoutIntervalForRequest = 25
+        return URLSession(configuration: c)
+    }()
+
+    private func fetchJWT(_ acc: Acc, force: Bool, completion: @escaping (String?) -> Void) {
+        if !force, let c = jwtCache[acc.id], Date().timeIntervalSince(c.at) < 240 { completion(c.jwt); return }
+        let cookie = acc.cookies.filter { $0.domain.hasSuffix("vimeo.com") }.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+        func attempt(_ paths: [String]) {
+            guard let p = paths.first else { DispatchQueue.main.async { completion(nil) }; return }
+            var req = URLRequest(url: URL(string: "https://vimeo.com" + p)!)
+            req.setValue(cookie, forHTTPHeaderField: "Cookie")
+            req.setValue("application/json", forHTTPHeaderField: "Accept")
+            req.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
+            req.setValue(VimeoAPI.userAgent, forHTTPHeaderField: "User-Agent")
+            plainSession.dataTask(with: req) { [weak self] data, resp, _ in
+                if let d = data, (resp as? HTTPURLResponse)?.statusCode == 200,
+                   let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any], let jwt = j["jwt"] as? String {
+                    DispatchQueue.main.async { self?.jwtCache[acc.id] = (jwt, Date()); completion(jwt) }
+                } else { attempt(Array(paths.dropFirst())) }
+            }.resume()
+        }
+        attempt(["/_next/viewer", "/_rv/viewer"])
+    }
+
+    /// Vráti slovník rovnakého tvaru ako `api` v rozhraní: ok, status, json, error.
+    func api(_ id: String, method: String, path: String, body: [String: Any]?, completion: @escaping ([String: Any]) -> Void) {
+        func fail(_ msg: String, _ status: Int = 0) { completion(["ok": false, "status": status, "json": [String: Any](), "error": msg]) }
+        guard let acc = data.accounts.first(where: { $0.id == id }) else { fail("Neznámy účet"); return }
+        guard let url = URL(string: path.hasPrefix("http") ? path : "https://api.vimeo.com" + path) else { fail("Neplatná adresa"); return }
+        func run(force: Bool) {
+            fetchJWT(acc, force: force) { [weak self] jwt in
+                guard let self = self, let jwt = jwt else { fail("Vimeo nevrátilo prístupový kľúč pre tento účet (prihláste sa do neho znova)."); return }
+                var req = URLRequest(url: url)
+                req.httpMethod = method
+                req.setValue("jwt \(jwt)", forHTTPHeaderField: "Authorization")
+                req.setValue("application/vnd.vimeo.*+json;version=3.4", forHTTPHeaderField: "Accept")
+                if let b = body, let d = try? JSONSerialization.data(withJSONObject: b) {
+                    req.httpBody = d
+                    req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                }
+                self.plainSession.dataTask(with: req) { data, resp, err in
+                    let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                    DispatchQueue.main.async {
+                        if code == 401 && !force { run(force: true); return }
+                        var json: [String: Any] = [:]
+                        if let d = data, !d.isEmpty, let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] { json = o }
+                        if (200..<300).contains(code) { completion(["ok": true, "status": code, "json": json, "error": NSNull()]); return }
+                        let msg = (json["developer_message"] as? String) ?? (json["error"] as? String) ?? err?.localizedDescription ?? "HTTP \(code)"
+                        completion(["ok": false, "status": code, "json": json, "error": msg])
+                    }
+                }.resume()
+            }
+        }
+        if data.active == id { VimeoAPI.shared.apiRequest(path, method: method, body: body) { r in
+            switch r {
+            case .success(let j): completion(["ok": true, "status": 200, "json": j, "error": NSNull()])
+            case .failure(let e): completion(["ok": false, "status": 0, "json": [String: Any](), "error": e.localizedDescription])
+            } }
+        } else { run(force: false) }
+    }
 }

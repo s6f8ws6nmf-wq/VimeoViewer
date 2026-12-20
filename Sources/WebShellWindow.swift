@@ -31,7 +31,7 @@ final class WebShellWindowController: NSWindowController, WKScriptMessageHandler
       var names = ['api','resetSession','login','logout','playerTracks','fetchText','lastTrackURL','openExternal','openBrowse','route',
         'copy','chooseFiles','readFile','writeTemp','saveText','upload','download','transferCancel','transferShow','transfersClear',
         'uploadSubtitles','translate','settingsGet','settingsSet','diag','diagLog','diagClear','emailDeveloper','checkUpdates',
-        'defaultBrowserStatus','makeDefaultBrowser','appInfo','menu','aiTranscribe','aiSummarize','updateRestart','pip','fullscreen','accountsList','accountSave','accountSwitch','accountAdd','accountRemove'];
+        'defaultBrowserStatus','makeDefaultBrowser','appInfo','menu','aiTranscribe','aiSummarize','updateRestart','pip','fullscreen','accountsList','accountSave','accountSwitch','accountAdd','accountRemove','accountApi'];
       var vv = {};
       names.forEach(function (k) { vv[k] = function () { return call.apply(null, [k].concat(Array.prototype.slice.call(arguments))); }; });
       vv.on = function (ch, cb) { (listeners[ch] = listeners[ch] || []).push(cb); };
@@ -215,6 +215,10 @@ final class WebShellWindowController: NSWindowController, WKScriptMessageHandler
 
         case "accountAdd":
             AccountStore.shared.beginAdd { err in done(true, err ?? NSNull()) }
+
+        case "accountApi":
+            let body = a.count > 3 ? a[3] as? [String: Any] : nil
+            AccountStore.shared.api(str(a, 0) ?? "", method: str(a, 1) ?? "GET", path: str(a, 2) ?? "/me", body: body) { r in done(true, r) }
 
         case "accountRemove":
             AccountStore.shared.remove(str(a, 0) ?? "") { done(true, true) }

@@ -133,6 +133,15 @@ const Account = {
     $('mOk').onclick = () => Modal.close();
     $('aOut').onclick = async () => { Modal.close(); await vv.logout(); this.setUser(null); toast('Odhlásené'); Library.reloadAll(); };
   },
+  // Prepne aktívny účet bez obnovenia knižnice (používa sa pri práci s vetvou iného účtu).
+  async switchTo(id) {
+    await vv.accountSwitch(id);
+    Library.activeId = id;
+    const L = await vv.accountsList(), a = (L.accounts || []).find(x => x.id === id);
+    this.setUser(a ? a.name : null);
+    toast('Prepnuté na účet ' + (a ? a.name : ''));
+    if (Video.ref) Comments.load(Video.ref);
+  },
   // Viac účtov: zoznam, prepnutie, pridanie, odstránenie.
   async accountsModal() {
     const L = await vv.accountsList();
@@ -140,8 +149,10 @@ const Account = {
     const n = (L.accounts || []).length;
     Modal.open(`<h2>Vimeo účty</h2><div id="accList">${rows || '<p class="small">Zatiaľ nie ste prihlásený.</p>'}</div>
       <p class="small">Pripojené účty: ${n}. Kliknutím na účet naň prepnete.</p>
+      <label class="small" style="display:flex;gap:8px;align-items:center;margin:4px 0 8px"><input type="checkbox" id="aAll"${LS.get('allAccounts', false) ? ' checked' : ''}> Zobraziť knižnice všetkých účtov naraz (v strome vľavo)</label>
       <div class="btns">${this.name ? '<button id="aOut">Odhlásiť aktívny</button>' : ''}<button id="aAdd">Pridať účet</button><button class="primary" id="mOk">Zavrieť</button></div>`);
     $('mOk').onclick = () => Modal.close();
+    $('aAll').onchange = e => { LS.set('allAccounts', e.target.checked); LS.set('libPath', []); LS.set('libOwner', '/me'); LS.set('libAcct', null); Modal.close(); Library.reloadAll(); };
     $('accList').onclick = async e => {
       const del = e.target.closest('[data-del]'), row = e.target.closest('.acc');
       if (del) {
@@ -153,7 +164,7 @@ const Account = {
       }
       if (row && row.dataset.id !== L.active) {
         await vv.accountSwitch(row.dataset.id);
-        LS.set('libPath', []); LS.set('libOwner', '/me');
+        LS.set('libPath', []); LS.set('libOwner', '/me'); LS.set('libAcct', null);
         Modal.close(); this.setUser(null); Library.reloadAll(); if (Video.ref) Comments.load(Video.ref);
         toast('Prepnuté na účet ' + row.querySelector('.an').textContent);
       }
@@ -249,6 +260,16 @@ const Library = {
   roots: [], stack: [], rows: [], next: null, nextItems: true, loading: false, req: 0, query: null, loaded: false,
   favorites: LS.get('favorites', []),
   get owner() { return this.stack[0] ? this.stack[0].owner : '/me'; },
+  get acct() { return this.stack[0] ? (this.stack[0].acct || null) : null; },
+  activeId: null, accounts: [],
+  get allMode() { return !!vv.accountsList && !!LS.get('allAccounts', false); },
+  // API volanie v mene účtu `acct` (aktívny účet ide cez bežnú reláciu).
+  api(acct, method, path, body) {
+    return (acct && vv.accountApi && acct !== this.activeId) ? vv.accountApi(acct, method, path, body) : vv.api(method, path, body);
+  },
+  // Pred operáciou, ktorá sa týka účtu `acct`, naň prepne (ak ešte nie je aktívny).
+  async useAcct(acct) { if (acct && acct !== this.activeId && vv.accountSwitch) await Account.switchTo(acct); },
+  async openRow(row) { await this.useAcct(row.acct); Video.open(row.ref); },
 
   show() { if (!this.loaded) this.reloadAll(); },
 
@@ -258,20 +279,29 @@ const Library = {
     const me = await vv.api('GET', '/me?fields=name,uri');
     if (!me.ok) { Account.setUser(null); this.status('Na zobrazenie knižnice sa prihláste do Vimea (ikona osoby hore vpravo).'); return; }
     Account.setUser(me.json.name);
-    if (vv.accountSave) vv.accountSave(me.json.name).then(r => { if (r && r.error) toast(r.error); }).catch(() => {});
-    this.roots = [{ title: me.json.name || 'Moja knižnica', owner: '/me', folder: null, children: null, open: true, icon: 'library' }];
-    const teams = await vv.api('GET', '/me/teams?per_page=50');
-    const seen = new Set([me.json.uri]);
-    for (const t of (teams.ok && teams.json.data) || []) {
-      const o = t.owner || t.user || t;
-      if (!o || !o.uri || !o.uri.startsWith('/users/') || seen.has(o.uri)) continue;
-      seen.add(o.uri);
-      this.roots.push({ title: o.name || t.name || 'Tím', owner: o.uri, folder: null, children: null, open: false, icon: 'team' });
+    this.activeId = null; this.accounts = [];
+    if (vv.accountSave) {
+      try { const r = await vv.accountSave(me.json.name); if (r && r.error) toast(r.error); if (r) { this.activeId = r.active || null; this.accounts = r.accounts || []; } } catch {}
     }
-    const savedOwner = LS.get('libOwner', '/me');
-    const root = this.roots.find(r => r.owner === savedOwner) || this.roots[0];
-    this.stack = [{ title: root.title, owner: root.owner, folder: null }];
-    for (const l of LS.get('libPath', [])) if (l.owner === root.owner) this.stack.push(l);
+    const multi = this.allMode && this.accounts.length > 1;
+    const accts = multi ? this.accounts : [{ id: null, name: me.json.name || 'Moja knižnica' }];
+    this.roots = accts.map(a => ({ title: a.name, acct: a.id, owner: '/me', folder: null, children: null, open: !multi || a.id === this.activeId, icon: 'library' }));
+    for (const a of accts) {
+      const teams = await this.api(a.id, 'GET', '/me/teams?per_page=50');
+      const own = await this.api(a.id, 'GET', '/me?fields=uri');
+      const seen = new Set([own.ok ? own.json.uri : me.json.uri]);
+      for (const t of (teams.ok && teams.json.data) || []) {
+        const o = t.owner || t.user || t;
+        if (!o || !o.uri || !o.uri.startsWith('/users/') || seen.has(o.uri)) continue;
+        seen.add(o.uri);
+        this.roots.push({ title: (o.name || t.name || 'Tím') + (multi ? ` (${a.name})` : ''), acct: a.id, owner: o.uri, folder: null, children: null, open: false, icon: 'team' });
+      }
+    }
+    const savedOwner = LS.get('libOwner', '/me'), savedAcct = LS.get('libAcct', null);
+    const root = this.roots.find(r => r.owner === savedOwner && (r.acct || null) === (savedAcct || null))
+      || (multi && this.roots.find(r => r.acct === this.activeId && r.owner === '/me')) || this.roots[0];
+    this.stack = [{ title: root.title, owner: root.owner, folder: null, acct: root.acct }];
+    for (const l of LS.get('libPath', [])) if (l.owner === root.owner && (l.acct || null) === (root.acct || null)) this.stack.push(l);
     root.open = true;
     this.loadChildren(root);
     this.load();
@@ -283,15 +313,15 @@ const Library = {
     let path = (node.folder ? `${node.folder}/items` : `${node.owner}/folders/root`) + '?per_page=100&fields=type,folder.uri,folder.name';
     const kids = [];
     while (path) {
-      let r = await vv.api('GET', path);
+      let r = await this.api(node.acct, 'GET', path);
       if (!r.ok && !node.folder && /folders\/root/.test(path) && /404|found/i.test(r.error || '')) {
         // Účty bez koreňového priečinka: priečinky sú dostupné ako „projects“.
-        const pr = await vv.api('GET', `${node.owner}/projects?per_page=100&fields=uri,name`);
-        if (pr.ok) for (const p of pr.json.data || []) kids.push({ title: p.name, owner: node.owner, folder: p.uri, parent: node, children: null, open: false, icon: 'folder' });
+        const pr = await this.api(node.acct, 'GET', `${node.owner}/projects?per_page=100&fields=uri,name`);
+        if (pr.ok) for (const p of pr.json.data || []) kids.push({ title: p.name, owner: node.owner, acct: node.acct, folder: p.uri, parent: node, children: null, open: false, icon: 'folder' });
         break;
       }
       if (!r.ok) break;
-      for (const d of r.json.data || []) if (d.type === 'folder' && d.folder) kids.push({ title: d.folder.name, owner: node.owner, folder: d.folder.uri, parent: node, children: null, open: false, icon: 'folder' });
+      for (const d of r.json.data || []) if (d.type === 'folder' && d.folder) kids.push({ title: d.folder.name, owner: node.owner, acct: node.acct, folder: d.folder.uri, parent: node, children: null, open: false, icon: 'folder' });
       path = r.json.paging && r.json.paging.next;
     }
     node.children = kids; node.loading = false;
@@ -315,7 +345,7 @@ const Library = {
     }
     const add = (node, depth) => {
       const d = document.createElement('div');
-      const sel = cur && node.owner === this.owner && node.folder === cur.folder && !(this.favorites.length && cur.folder && this.isFav(node.owner, node.folder) && false);
+      const sel = cur && node.owner === this.owner && (node.acct || null) === (this.acct || null) && node.folder === cur.folder && !(this.favorites.length && cur.folder && this.isFav(node.owner, node.folder) && false);
       d.className = 'tnode' + (sel ? ' sel' : '');
       d.style.paddingLeft = (6 + depth * 14) + 'px';
       const expandable = !node.children || node.children.length;
@@ -323,7 +353,7 @@ const Library = {
       d.title = node.title;
       d.querySelector('.tw').onclick = e => { e.stopPropagation(); node.open = !node.open; if (node.open) this.loadChildren(node); this.renderTree(); };
       d.onclick = () => { node.open = true; this.loadChildren(node); this.openNode(node); };
-      dropTarget(d, () => !(Library.dragRow && Library.dragRow.folder && Library.dragRow.uri === node.folder), () => ({ owner: node.owner, folder: node.folder, path: this.nodePath(node).map(p => p.title).join(' › ') }));
+      dropTarget(d, () => !(Library.dragRow && Library.dragRow.folder && Library.dragRow.uri === node.folder), () => ({ owner: node.owner, acct: node.acct, folder: node.folder, path: this.nodePath(node).map(p => p.title).join(' › ') }));
       d.oncontextmenu = async e => {
         e.preventDefault(); if (!node.folder) return;
         const fav = this.isFav(node.owner, node.folder);
@@ -335,7 +365,7 @@ const Library = {
     for (const r of this.roots) add(r, 0);
   },
 
-  nodePath(node) { const p = []; for (let n = node; n; n = n.parent) p.unshift({ title: n.title, owner: n.owner, folder: n.folder }); return p; },
+  nodePath(node) { const p = []; for (let n = node; n; n = n.parent) p.unshift({ title: n.title, owner: n.owner, folder: n.folder, acct: n.acct }); return p; },
   openNode(node) { this.stack = this.nodePath(node); this.query = null; $('libSearch').value = ''; this.load(); },
   openFavorite(f) { this.stack = f.path.map(p => ({ ...p })); this.query = null; this.load(); },
   isFav(owner, uri) { return this.favorites.some(f => f.owner === owner && f.uri === uri); },
@@ -371,7 +401,7 @@ const Library = {
 
   async load() {
     const cur = this.stack[this.stack.length - 1]; if (!cur) return;
-    LS.set('libOwner', this.owner);
+    LS.set('libOwner', this.owner); LS.set('libAcct', this.acct);
     LS.set('libPath', this.stack.slice(1));
     this.renderCrumbs(); this.renderTree();
     const id = ++this.req; this.rows = []; this.next = null; this.renderGrid(); this.status('Načítavam…');
@@ -384,7 +414,7 @@ const Library = {
 
   async fetch(path, id, items) {
     this.loading = true; this.nextItems = items;
-    const r = await vv.api('GET', path);
+    const r = await this.api(this.acct, 'GET', path);
     if (id !== this.req) return;
     this.loading = false;
     if (!r.ok && /folders\/root/.test(path) && /404|found/i.test(r.error || '')) { await this.fetchFlat(id); return; }
@@ -397,9 +427,9 @@ const Library = {
     }
     for (const d of r.json.data || []) {
       if (items) {
-        if (d.type === 'folder' && d.folder) this.rows.push({ folder: true, uri: d.folder.uri, name: d.folder.name, date: d.folder.modified_time });
-        else if (d.video) { const v = this.parse(d.video); if (v) this.rows.push(v); }
-      } else { const v = this.parse(d); if (v) this.rows.push(v); }
+        if (d.type === 'folder' && d.folder) this.rows.push({ folder: true, uri: d.folder.uri, name: d.folder.name, date: d.folder.modified_time, acct: this.acct });
+        else if (d.video) { const v = this.parse(d.video, this.acct); if (v) this.rows.push(v); }
+      } else { const v = this.parse(d, this.acct); if (v) this.rows.push(v); }
     }
     this.rows.sort((a, b) => (b.folder ? 1 : 0) - (a.folder ? 1 : 0));
     this.next = r.json.paging && r.json.paging.next;
@@ -410,13 +440,13 @@ const Library = {
   // Účet bez koreňového priečinka: priečinky z „projects“ + všetky videá účtu.
   async fetchFlat(id) {
     const [pr, vr] = await Promise.all([
-      vv.api('GET', `${this.owner}/projects?per_page=100&fields=uri,name,modified_time`),
-      vv.api('GET', `${this.owner}/videos?per_page=100&fields=${VIDEO_FIELDS}`),
+      this.api(this.acct, 'GET', `${this.owner}/projects?per_page=100&fields=uri,name,modified_time`),
+      this.api(this.acct, 'GET', `${this.owner}/videos?per_page=100&fields=${VIDEO_FIELDS}`),
     ]);
     if (id !== this.req) return;
     this.rows = [];
-    if (pr.ok) for (const p of pr.json.data || []) this.rows.push({ folder: true, uri: p.uri, name: p.name, date: p.modified_time });
-    if (vr.ok) for (const d of vr.json.data || []) { const v = this.parse(d); if (v) this.rows.push(v); }
+    if (pr.ok) for (const p of pr.json.data || []) this.rows.push({ folder: true, uri: p.uri, name: p.name, date: p.modified_time, acct: this.acct });
+    if (vr.ok) for (const d of vr.json.data || []) { const v = this.parse(d, this.acct); if (v) this.rows.push(v); }
     if (!pr.ok && !vr.ok) { this.status('Obsah sa nepodarilo načítať. ' + (vr.error || pr.error || '')); return; }
     this.nextItems = false;
     this.next = vr.ok && vr.json.paging && vr.json.paging.next;
@@ -428,20 +458,21 @@ const Library = {
   async runSearch(q, id) {
     const cur = this.stack[this.stack.length - 1], enc = encodeURIComponent(q), f = VIDEO_FIELDS;
     const sources = [];
-    if (cur && cur.folder) sources.push(`${cur.folder}/videos?per_page=100&query=${enc}&fields=${f}`);
-    sources.push(`${this.owner}/videos?per_page=100&query=${enc}&fields=${f}`);
-    if (this.owner !== '/me') sources.push(`/me/videos?per_page=100&query=${enc}&fields=${f}`);
+    if (cur && cur.folder) sources.push([this.acct, `${cur.folder}/videos?per_page=100&query=${enc}&fields=${f}`]);
+    sources.push([this.acct, `${this.owner}/videos?per_page=100&query=${enc}&fields=${f}`]);
+    if (this.owner !== '/me') sources.push([this.acct, `/me/videos?per_page=100&query=${enc}&fields=${f}`]);
+    if (this.allMode) for (const a of this.accounts) if (a.id !== this.acct) sources.push([a.id, `/me/videos?per_page=100&query=${enc}&fields=${f}`]);
     const norm = x => (x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const needle = norm(q), seen = new Set(), videos = [], errors = [];
     this.loading = true;
-    for (const src of sources) {
-      const r = await vv.api('GET', src);
+    for (const [sa, src] of sources) {
+      const r = await this.api(sa, 'GET', src);
       if (id !== this.req) return;
       if (!r.ok) { errors.push(r.error); log('Hľadanie', `${src} → ${r.error}`); continue; }
-      for (const d of r.json.data || []) { const v = this.parse(d); if (v && !seen.has(v.ref.id)) { seen.add(v.ref.id); videos.push(v); } }
+      for (const d of r.json.data || []) { const v = this.parse(d, sa); if (v && !seen.has(v.ref.id)) { seen.add(v.ref.id); videos.push(v); } }
     }
     const folders = [], seenF = new Set();
-    const walk = n => { if (n.folder && norm(n.title).includes(needle) && !seenF.has(n.folder)) { seenF.add(n.folder); folders.push({ folder: true, uri: n.folder, name: n.title, owner: n.owner }); } (n.children || []).forEach(walk); };
+    const walk = n => { if (n.folder && norm(n.title).includes(needle) && !seenF.has(n.folder)) { seenF.add(n.folder); folders.push({ folder: true, uri: n.folder, name: n.title, owner: n.owner, acct: n.acct }); } (n.children || []).forEach(walk); };
     this.roots.forEach(walk);
     this.loading = false;
     this.rows = folders.concat(videos); this.next = null;
@@ -449,7 +480,7 @@ const Library = {
     this.status(this.rows.length ? '' : (errors.length === sources.length ? 'Vyhľadávanie zlyhalo. ' + (errors[0] || '') : `Nič sa nenašlo pre „${q}“.`));
   },
 
-  get target() { const cur = this.stack[this.stack.length - 1]; return { owner: this.owner, folder: cur ? cur.folder : null, path: this.stack.map(l => l.title).join(' › ') }; },
+  get target() { const cur = this.stack[this.stack.length - 1]; return { owner: this.owner, acct: this.acct, folder: cur ? cur.folder : null, path: this.stack.map(l => l.title).join(' › ') }; },
 
   invalidate(...uris) {
     const walk = n => { if (uris.includes(n.folder)) { n.children = null; if (n.open) this.loadChildren(n); } (n.children || []).forEach(walk); };
@@ -459,6 +490,9 @@ const Library = {
   // Presun videa alebo priečinka do cieľa {owner, folder, path}.
   async move(row, t) {
     const cur = this.stack[this.stack.length - 1];
+    const ra = row.acct !== undefined ? row.acct : this.acct;
+    if (this.allMode && (t.acct || null) !== (ra || null)) { Modal.alert('Presun nie je možný', 'Videá a priečinky sa nedajú presúvať medzi rôznymi účtami.'); return; }
+    await this.useAcct(ra);
     let r;
     if (row.folder) {
       if (t.folder === row.uri) return;
@@ -484,6 +518,7 @@ const Library = {
   async rename(row) {
     const name = await Prompt.ask('Premenovať', row.name, 'Premenovať');
     if (!name || name === row.name) return;
+    await this.useAcct(row.acct !== undefined ? row.acct : this.acct);
     const r = await vv.api('PATCH', row.folder ? row.uri : `/videos/${row.ref.id}`, { name });
     if (!r.ok) { Modal.alert('Premenovanie sa nepodarilo', r.error); return; }
     row.name = name; this.renderGrid();
@@ -492,6 +527,7 @@ const Library = {
 
   async newFolder() {
     if (!this.roots.length) { Account.login(); return; }
+    await this.useAcct(this.acct);
     const t = this.target;
     const name = await Prompt.ask('Nový priečinok', '', 'Vytvoriť', `Vytvorí sa v: ${t.path}`);
     if (!name) return;
@@ -504,14 +540,14 @@ const Library = {
     this.load();
   },
 
-  parse(v) {
+  parse(v, acct) {
     let ref = v.link ? videoRefFromURL(v.link) : null;
     if (!ref && v.uri) { const id = v.uri.split('/').pop(); if (/^\d+$/.test(id)) ref = { id, hash: null }; }
     if (!ref) return null;
     const sizes = (v.pictures && v.pictures.sizes) || [];
     const pic = sizes.find(s => s.width >= 295) || sizes[sizes.length - 1];
     return { folder: false, ref, name: v.name || '(bez názvu)', duration: v.duration || 0, date: v.created_time || v.modified_time,
-             thumb: pic && pic.link, privacy: v.privacy && v.privacy.view };
+             thumb: pic && pic.link, privacy: v.privacy && v.privacy.view, acct: acct || null };
   },
 
   status(s) { const el = $('libStatus'); el.textContent = s; el.classList.toggle('hidden', !s); },
@@ -526,29 +562,29 @@ const Library = {
       c.addEventListener('dragstart', e => { Library.dragRow = row; e.dataTransfer.setData('text/vv-row', '1'); e.dataTransfer.effectAllowed = 'move'; c.classList.add('dragging'); });
       c.addEventListener('dragend', () => { Library.dragRow = null; c.classList.remove('dragging'); });
       if (row.folder) {
-        dropTarget(c, () => row !== Library.dragRow, () => ({ owner: this.owner, folder: row.uri, path: [...this.stack.map(l => l.title), row.name].join(' › ') }));
+        dropTarget(c, () => row !== Library.dragRow, () => ({ owner: this.owner, acct: this.acct, folder: row.uri, path: [...this.stack.map(l => l.title), row.name].join(' › ') }));
         const fav = this.isFav(this.owner, row.uri);
         c.innerHTML = `<div class="thumb folder">${icon('folder', 54)}</div><div class="t">${esc(row.name)}</div><div class="m">${fav ? '★ ' : ''}Priečinok${row.date ? ' · ' + df(row.date) : ''}</div>`;
-        c.onclick = () => { this.stack.push({ title: row.name, owner: this.owner, folder: row.uri }); this.query = null; $('libSearch').value = ''; this.load(); };
+        c.onclick = () => { if (row.acct !== undefined && (row.acct || null) !== (this.acct || null)) { const root = this.roots.find(x => (x.acct || null) === (row.acct || null) && x.owner === row.owner) || this.roots.find(x => (x.acct || null) === (row.acct || null)); if (root) this.stack = [{ title: root.title, owner: root.owner, folder: null, acct: root.acct }]; } this.stack.push({ title: row.name, owner: this.owner, folder: row.uri, acct: this.acct }); this.query = null; $('libSearch').value = ''; this.load(); };
         c.oncontextmenu = async e => {
           e.preventDefault();
           const id = await vv.menu([{ id: 'open', label: 'Otvoriť' }, { id: 'fav', label: fav ? 'Odobrať z obľúbených' : 'Pridať medzi obľúbené' }, '-', { id: 'move', label: 'Presunúť do priečinka…' }, { id: 'ren', label: 'Premenovať…' }]);
           if (id === 'open') c.onclick();
           if (id === 'move') this.moveDialog(row);
           if (id === 'ren') this.rename(row);
-          if (id === 'fav') this.toggleFav(this.owner, [...this.stack, { title: row.name, owner: this.owner, folder: row.uri }]);
+          if (id === 'fav') this.toggleFav(this.owner, [...this.stack, { title: row.name, owner: this.owner, folder: row.uri, acct: this.acct }]);
         };
       } else {
         const meta = [row.duration ? fmt(row.duration) : '', df(row.date), priv[row.privacy] || ''].filter(Boolean).join(' · ');
         c.innerHTML = `<div class="thumb" style="background-image:url('${esc(window.__vvThumb ? window.__vvThumb(row.thumb || '') : (row.thumb || ''))}')"></div><div class="t" title="${esc(row.name)}">${esc(row.name)}</div><div class="m">${esc(meta)}</div>`;
-        c.onclick = () => Video.open(row.ref);
+        c.onclick = () => this.openRow(row);
         c.oncontextmenu = async e => {
           e.preventDefault();
           const id = await vv.menu([{ id: 'open', label: 'Otvoriť' }, { id: 'dl', label: 'Stiahnuť…' }, { id: 'copy', label: 'Kopírovať odkaz' }, '-', { id: 'move', label: 'Presunúť do priečinka…' }, { id: 'ren', label: 'Premenovať…' }]);
-          if (id === 'open') Video.open(row.ref);
+          if (id === 'open') this.openRow(row);
           if (id === 'move') this.moveDialog(row);
           if (id === 'ren') this.rename(row);
-          if (id === 'dl') Share.download(row.ref, row.name);
+          if (id === 'dl') { await this.useAcct(row.acct); Share.download(row.ref, row.name); }
           if (id === 'copy') { vv.copy(pageURL(row.ref)); toast('✓ Odkaz skopírovaný'); }
         };
       }
@@ -558,6 +594,7 @@ const Library = {
 
   // Nahratie: výber súborov → názov každého videa + priečinok, kam sa nahrá.
   async upload() {
+    await this.useAcct(this.acct);
     const files = await vv.chooseFiles({ multiple: true, title: 'Vyberte video (alebo viac videí) na nahratie', filters: [{ name: 'Videá', extensions: ['mp4', 'mov', 'm4v', 'avi', 'mkv', 'mxf', 'webm', 'wmv'] }] });
     if (!files.length) return;
     const base = f => f.split(/[\\/]/).pop();

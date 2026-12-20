@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('vv', {
   accountSwitch: id => inv('account-switch', id),
   accountAdd: () => inv('account-add'),
   accountRemove: id => inv('account-remove', id),
+  accountApi: (id, method, path, body) => inv('account-api', id, method, path, body),
   on: (channel, cb) => {
     const ok = ['open-video', 'transfers', 'upload-finished', 'translate-progress', 'ai-progress', 'summary-progress', 'update-progress', 'update-ready'];
     if (ok.includes(channel)) ipcRenderer.on(channel, (e, ...a) => cb(...a));

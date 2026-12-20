@@ -510,6 +510,41 @@ async function snapshotActive() {
   accSave();
 }
 const accList = () => { const d = accLoad(); return { accounts: d.accounts.map(a => ({ id: a.id, name: a.name })), active: d.active }; };
+
+// Volanie API v mene iného (neaktívneho) účtu: JWT sa získa z uložených cookies tohto účtu.
+const acctJwts = {};
+async function acctGetJwt(a, force) {
+  const c = acctJwts[a.id];
+  if (!force && c && Date.now() - c.t < 240000) return c.jwt;
+  const cookie = (a.cookies || []).filter(k => (k.domain || '').replace(/^\./, '').endsWith('vimeo.com')).map(k => `${k.name}=${k.value}`).join('; ');
+  for (const p of ['/_next/viewer', '/_rv/viewer']) {
+    try {
+      const r = await fetch('https://vimeo.com' + p, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', Cookie: cookie, 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36' } });
+      if (r.ok) { const j = await r.json(); if (j && j.jwt) { acctJwts[a.id] = { jwt: j.jwt, t: Date.now() }; return j.jwt; } }
+    } catch (e) { log('Účty', p + ' → ' + e.message); }
+  }
+  throw new Error('Vimeo nevrátilo prístupový kľúč pre tento účet (prihláste sa do neho znova).');
+}
+async function accountApi(id, method, p, body) {
+  const d = accLoad(), a = d.accounts.find(x => x.id === id);
+  if (!a) return { ok: false, status: 0, json: {}, error: 'Neznámy účet' };
+  if (d.active === id) return api(method, p, body);
+  const url = p.startsWith('http') ? p : 'https://api.vimeo.com' + p;
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const token = await acctGetJwt(a, attempt > 0);
+      const headers = { Authorization: 'jwt ' + token, Accept: 'application/vnd.vimeo.*+json;version=3.4' };
+      if (body) headers['Content-Type'] = 'application/json';
+      const r = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined });
+      const text = await r.text();
+      let json = {}; try { json = text ? JSON.parse(text) : {}; } catch {}
+      if (r.status === 401 && attempt === 0) continue;
+      const error = r.ok ? null : ((json && (json.developer_message || json.error)) || ('HTTP ' + r.status));
+      return { ok: r.ok, status: r.status, json, error };
+    }
+  } catch (e) { return { ok: false, status: 0, json: {}, error: e.message }; }
+}
+ipcMain.handle('account-api', (e, id, method, p, body) => accountApi(id, method, p, body));
 ipcMain.handle('accounts-list', () => accList());
 ipcMain.handle('account-save', async (e, name) => {
   const d = accLoad(), cks = (await vimeoCookies()).map(slimCookie);
