@@ -95,27 +95,31 @@ final class AccountStore {
                 self.data.active = acc.id
             }
             self.persist()
-            self.persistSessionCookies(cookies)
+            let names = cks.map { $0.name }.sorted().joined(separator: ",")
+            Diagnostics.shared.log("Účty", "uložené prihlásenie „\(name)“: \(cks.count) cookies (\(names))")
             completion(nil)
         }
     }
 
-    /// Prihlasovacie cookies bez dátumu platnosti (relačné) prepíše verziou s platnosťou, aby ich WebKit uložil na disk.
-    private func persistSessionCookies(_ cookies: [HTTPCookie]) {
-        for c in cookies where c.expiresDate == nil {
-            var p = c.properties ?? [:]
-            p.removeValue(forKey: .discard)
-            p[.expires] = Date().addingTimeInterval(180 * 86400)
-            if let n = HTTPCookie(properties: p) { cookieStore.setCookie(n, completionHandler: nil) }
+    /// Zlúči cookies: nové hodnoty prepíšu staré, ale cookies, ktoré v úložisku chýbajú (napr. relačné po reštarte), ostanú zachované.
+    private func merge(_ old: [Ck], _ new: [Ck]) -> [Ck] {
+        var out = old
+        for n in new {
+            if let i = out.firstIndex(where: { $0.name == n.name && $0.domain == n.domain && $0.path == n.path }) { out[i] = n } else { out.append(n) }
         }
+        return out
     }
 
-    /// Po štarte appky: ak v úložisku nie je žiadne prihlásenie Vimea, obnoví cookies aktívneho (alebo prvého) účtu.
+    /// Po štarte appky: WebKit zahodí relačné cookies, preto z uloženého účtu doplní tie, ktoré v úložisku chýbajú.
     func restoreIfNeeded(completion: @escaping () -> Void) {
         vimeoCookies { [weak self] cookies in
-            guard let self = self, cookies.isEmpty,
+            guard let self = self,
                   let acc = self.data.accounts.first(where: { $0.id == self.data.active }) ?? self.data.accounts.first else { completion(); return }
-            self.install(acc.cookies) {
+            let have = Set(cookies.map { "\($0.name)|\($0.domain)|\($0.path)" })
+            let missing = acc.cookies.filter { !have.contains("\($0.name)|\($0.domain)|\($0.path)") }
+            Diagnostics.shared.log("Účty", "štart: v úložisku \(cookies.count) cookies, z uloženého účtu „\(acc.name)“ chýba \(missing.count)")
+            guard !missing.isEmpty else { completion(); return }
+            self.install(missing) {
                 self.data.active = acc.id
                 self.persist()
                 WebSession.shared.resetSession()
@@ -128,7 +132,9 @@ final class AccountStore {
         guard let id = data.active, data.accounts.contains(where: { $0.id == id }) else { completion(); return }
         vimeoCookies { [weak self] cookies in
             guard let self = self else { return }
-            if !cookies.isEmpty, let j = self.data.accounts.firstIndex(where: { $0.id == id }) { self.data.accounts[j].cookies = self.encode(cookies) }
+            if !cookies.isEmpty, let j = self.data.accounts.firstIndex(where: { $0.id == id }) {
+                self.data.accounts[j].cookies = self.merge(self.data.accounts[j].cookies, self.encode(cookies))
+            }
             self.persist()
             completion()
         }
