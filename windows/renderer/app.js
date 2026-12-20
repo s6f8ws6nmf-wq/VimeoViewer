@@ -125,12 +125,47 @@ const Account = {
   // Klik na ikonu osoby: prihlásený → len stav a Odhlásiť; inak prihlásenie.
   async click() {
     if (!this.name) { const me = await vv.api('GET', '/me?fields=name'); if (me.ok) this.setUser(me.json.name); }
+    if (vv.accountsList) { await this.accountsModal(); return; }
     if (!this.name) { this.login(); return; }
     Modal.open(`<h2>Vimeo účet</h2><p class="ok" style="font-size:15px">✓ Prihlásený ako <b>${esc(this.name)}</b></p>
       <p class="small">Ak sa chcete prihlásiť iným účtom, najprv sa odhláste.</p>
       <div class="btns"><button id="aOut">Odhlásiť sa</button><button class="primary" id="mOk">Zavrieť</button></div>`);
     $('mOk').onclick = () => Modal.close();
     $('aOut').onclick = async () => { Modal.close(); await vv.logout(); this.setUser(null); toast('Odhlásené'); Library.reloadAll(); };
+  },
+  // Viac účtov (najviac 5): zoznam, prepnutie, pridanie, odstránenie.
+  async accountsModal() {
+    const L = await vv.accountsList();
+    const rows = (L.accounts || []).map(a => `<div class="acc${a.id === L.active ? ' cur' : ''}" data-id="${esc(a.id)}"><span class="ad"></span><span class="an">${esc(a.name)}</span>${a.id === L.active ? '<span class="small ok">aktívny</span>' : ''}<button class="icon adel" data-del="${esc(a.id)}" title="Odstrániť účet z aplikácie">✕</button></div>`).join('');
+    const n = (L.accounts || []).length, max = L.max || 5;
+    Modal.open(`<h2>Vimeo účty</h2><div id="accList">${rows || '<p class="small">Zatiaľ nie ste prihlásený.</p>'}</div>
+      <p class="small">Pripojené účty: ${n} z ${max}. Kliknutím na účet naň prepnete.</p>
+      <div class="btns">${this.name ? '<button id="aOut">Odhlásiť aktívny</button>' : ''}<button id="aAdd"${n >= max ? ' disabled' : ''}>Pridať účet</button><button class="primary" id="mOk">Zavrieť</button></div>`);
+    $('mOk').onclick = () => Modal.close();
+    $('accList').onclick = async e => {
+      const del = e.target.closest('[data-del]'), row = e.target.closest('.acc');
+      if (del) {
+        e.stopPropagation();
+        if (!await Modal.confirm('Odstrániť účet?', 'Účet sa odstráni z aplikácie (z Vimea sa neodhlási nikde inde).', 'Odstrániť')) { this.accountsModal(); return; }
+        await vv.accountRemove(del.dataset.del);
+        if (del.dataset.del === L.active) { this.setUser(null); Library.reloadAll(); }
+        this.accountsModal(); return;
+      }
+      if (row && row.dataset.id !== L.active) {
+        await vv.accountSwitch(row.dataset.id);
+        LS.set('libPath', []); LS.set('libOwner', '/me');
+        Modal.close(); this.setUser(null); Library.reloadAll(); if (Video.ref) Comments.load(Video.ref);
+        toast('Prepnuté na účet ' + row.querySelector('.an').textContent);
+      }
+    };
+    $('aAdd').onclick = async () => {
+      const err = await vv.accountAdd();
+      if (err) { toast(err); return; }
+      Modal.close(); this.setUser(null); this.login();
+    };
+    if (this.name) $('aOut').onclick = async () => {
+      Modal.close(); await vv.logout(); if (L.active) await vv.accountRemove(L.active); this.setUser(null); toast('Odhlásené'); Library.reloadAll();
+    };
   },
   async login() {
     const r = await vv.login();
@@ -223,6 +258,7 @@ const Library = {
     const me = await vv.api('GET', '/me?fields=name,uri');
     if (!me.ok) { Account.setUser(null); this.status('Na zobrazenie knižnice sa prihláste do Vimea (ikona osoby hore vpravo).'); return; }
     Account.setUser(me.json.name);
+    if (vv.accountSave) vv.accountSave(me.json.name).then(r => { if (r && r.error) toast(r.error); }).catch(() => {});
     this.roots = [{ title: me.json.name || 'Moja knižnica', owner: '/me', folder: null, children: null, open: true, icon: 'library' }];
     const teams = await vv.api('GET', '/me/teams?per_page=50');
     const seen = new Set([me.json.uri]);

@@ -31,7 +31,7 @@ final class WebShellWindowController: NSWindowController, WKScriptMessageHandler
       var names = ['api','resetSession','login','logout','playerTracks','fetchText','lastTrackURL','openExternal','openBrowse','route',
         'copy','chooseFiles','readFile','writeTemp','saveText','upload','download','transferCancel','transferShow','transfersClear',
         'uploadSubtitles','translate','settingsGet','settingsSet','diag','diagLog','diagClear','emailDeveloper','checkUpdates',
-        'defaultBrowserStatus','makeDefaultBrowser','appInfo','menu','aiTranscribe','aiSummarize','updateRestart','pip','fullscreen'];
+        'defaultBrowserStatus','makeDefaultBrowser','appInfo','menu','aiTranscribe','aiSummarize','updateRestart','pip','fullscreen','accountsList','accountSave','accountSwitch','accountAdd','accountRemove'];
       var vv = {};
       names.forEach(function (k) { vv[k] = function () { return call.apply(null, [k].concat(Array.prototype.slice.call(arguments))); }; });
       vv.on = function (ch, cb) { (listeners[ch] = listeners[ch] || []).push(cb); };
@@ -201,6 +201,23 @@ final class WebShellWindowController: NSWindowController, WKScriptMessageHandler
             VimeoAPI.shared.apiRequest(path, method: method, body: body) { [weak self] r in
                 done(true, self?.apiResult(r) ?? [:])
             }
+
+        case "accountsList":
+            done(true, AccountStore.shared.list())
+
+        case "accountSave":
+            AccountStore.shared.saveCurrent(name: str(a, 0) ?? "") { err in
+                var r = AccountStore.shared.list(); r["error"] = err ?? NSNull(); done(true, r)
+            }
+
+        case "accountSwitch":
+            AccountStore.shared.switchTo(str(a, 0) ?? "") { ok in done(true, ok) }
+
+        case "accountAdd":
+            AccountStore.shared.beginAdd { err in done(true, err ?? NSNull()) }
+
+        case "accountRemove":
+            AccountStore.shared.remove(str(a, 0) ?? "") { done(true, true) }
 
         case "fullscreen":
             window?.toggleFullScreen(nil)

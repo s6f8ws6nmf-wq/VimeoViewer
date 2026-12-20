@@ -326,3 +326,14 @@ body.fs #videoCol { padding:0; gap:0; }
 body.fs #playerBox { border-radius:0; box-shadow:none; }
 body.fs #controls { border-radius:0; border-width:1px 0 0 0; }
 body.fs #videoCol > #timeline { margin:0 6px; }
+
+/* Zoznam Vimeo účtov */
+#accList { display:flex; flex-direction:column; gap:6px; margin:6px 0 10px; }
+.acc { display:flex; align-items:center; gap:10px; padding:8px 10px; border:1px solid var(--line2); border-radius:10px; cursor:pointer; }
+.acc:hover { background:var(--hover); }
+.acc.cur { border-color:var(--acc); background:var(--acc-s); }
+.acc .ad { width:8px; height:8px; border-radius:50%; background:var(--line); flex:none; }
+.acc.cur .ad { background:var(--ok); }
+.acc .an { flex:1; font-weight:600; }
+.acc .adel { padding:2px 6px; height:auto; color:var(--faint); }
+.acc .adel:hover { color:var(--err); }

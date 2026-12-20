@@ -1,6 +1,6 @@
 // Vimeo Viewer pre Windows – hlavný proces (Electron)
 'use strict';
-const { app, BrowserWindow, ipcMain, session, shell, dialog, Menu, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, session, shell, dialog, Menu, clipboard, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -460,6 +460,88 @@ ipcMain.handle('logout', async () => {
   jwt = null;
   return true;
 });
+
+// ---------- Viac Vimeo účtov (najviac 5) ----------
+// Prihlásenie je v cookies vimeo.com. Každému účtu uložíme jeho cookies a pri prepnutí ich vymeníme.
+// Súbor accounts.json je šifrovaný cez Windows (safeStorage), ak je dostupný.
+const MAX_ACCOUNTS = 5;
+const accountsFile = () => path.join(app.getPath('userData'), 'accounts.json');
+let accData = null;
+function accLoad() {
+  if (accData) return accData;
+  accData = { accounts: [], active: null };
+  try {
+    const raw = JSON.parse(fs.readFileSync(accountsFile(), 'utf8'));
+    const txt = raw.enc ? safeStorage.decryptString(Buffer.from(raw.data, 'base64')) : raw.data;
+    const d = JSON.parse(txt);
+    if (d && Array.isArray(d.accounts)) accData = d;
+  } catch {}
+  return accData;
+}
+function accSave() {
+  try {
+    const txt = JSON.stringify(accData);
+    const out = safeStorage.isEncryptionAvailable()
+      ? { enc: true, data: safeStorage.encryptString(txt).toString('base64') }
+      : { enc: false, data: txt };
+    fs.writeFileSync(accountsFile(), JSON.stringify(out));
+  } catch (e) { log('Účty', 'uloženie zlyhalo: ' + e.message); }
+}
+const cookieUrl = c => `https://${(c.domain || '').replace(/^\./, '')}${c.path || '/'}`;
+async function vimeoCookies() {
+  return (await session.defaultSession.cookies.get({})).filter(c => (c.domain || '').includes('vimeo'));
+}
+async function clearVimeoCookies() {
+  for (const c of await vimeoCookies()) { try { await session.defaultSession.cookies.remove(cookieUrl(c), c.name); } catch {} }
+}
+async function installCookies(list) {
+  for (const c of list) {
+    try {
+      await session.defaultSession.cookies.set({ url: cookieUrl(c), name: c.name, value: c.value, domain: c.domain, path: c.path,
+        secure: !!c.secure, httpOnly: !!c.httpOnly, expirationDate: c.expirationDate, sameSite: c.sameSite });
+    } catch {}
+  }
+}
+const slimCookie = c => ({ name: c.name, value: c.value, domain: c.domain, path: c.path, secure: c.secure, httpOnly: c.httpOnly, expirationDate: c.expirationDate, sameSite: c.sameSite });
+async function snapshotActive() {
+  const d = accLoad(), a = d.accounts.find(x => x.id === d.active);
+  if (!a) return;
+  const cks = await vimeoCookies();
+  if (cks.length) a.cookies = cks.map(slimCookie);
+  accSave();
+}
+const accList = () => { const d = accLoad(); return { accounts: d.accounts.map(a => ({ id: a.id, name: a.name })), active: d.active, max: MAX_ACCOUNTS }; };
+ipcMain.handle('accounts-list', () => accList());
+ipcMain.handle('account-save', async (e, name) => {
+  const d = accLoad(), cks = (await vimeoCookies()).map(slimCookie);
+  let a = d.accounts.find(x => x.name === name), error = null;
+  if (a) { a.cookies = cks; d.active = a.id; }
+  else if (d.accounts.length >= MAX_ACCOUNTS) error = `Je pripojených už ${MAX_ACCOUNTS} účtov. Niektorý najprv odstráňte.`;
+  else { a = { id: require('crypto').randomUUID(), name, cookies: cks }; d.accounts.push(a); d.active = a.id; }
+  accSave();
+  return { ...accList(), error };
+});
+ipcMain.handle('account-switch', async (e, id) => {
+  const d = accLoad(), t = d.accounts.find(x => x.id === id);
+  if (!t) return false;
+  await snapshotActive(); await clearVimeoCookies(); await installCookies(t.cookies || []);
+  d.active = id; accSave(); jwt = null;
+  return true;
+});
+ipcMain.handle('account-add', async () => {
+  const d = accLoad();
+  if (d.accounts.length >= MAX_ACCOUNTS) return `Je pripojených už ${MAX_ACCOUNTS} účtov. Niektorý najprv odstráňte.`;
+  await snapshotActive(); await clearVimeoCookies(); d.active = null; accSave(); jwt = null;
+  return null;
+});
+ipcMain.handle('account-remove', async (e, id) => {
+  const d = accLoad();
+  d.accounts = d.accounts.filter(x => x.id !== id);
+  if (d.active === id) { d.active = null; await clearVimeoCookies(); jwt = null; }
+  accSave();
+  return true;
+});
+
 ipcMain.handle('player-tracks', (e, ref) => playerTracks(ref));
 ipcMain.handle('fetch-text', (e, url) => fetchText(url));
 ipcMain.handle('last-track-url', () => lastTrackURL);

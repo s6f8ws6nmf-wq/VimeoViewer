@@ -40,6 +40,11 @@ contextBridge.exposeInMainWorld('vv', {
   aiTranscribe: (ref, lang) => inv('ai-transcribe', ref, lang),
   aiSummarize: (cues, title, lang) => inv('ai-summarize', cues, title, lang),
   updateRestart: () => inv('update-restart'),
+  accountsList: () => inv('accounts-list'),
+  accountSave: name => inv('account-save', name),
+  accountSwitch: id => inv('account-switch', id),
+  accountAdd: () => inv('account-add'),
+  accountRemove: id => inv('account-remove', id),
   on: (channel, cb) => {
     const ok = ['open-video', 'transfers', 'upload-finished', 'translate-progress', 'ai-progress', 'summary-progress', 'update-progress', 'update-ready'];
     if (ok.includes(channel)) ipcRenderer.on(channel, (e, ...a) => cb(...a));
