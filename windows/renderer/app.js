@@ -276,7 +276,15 @@ const Library = {
   async reloadAll() {
     this.loaded = true; this.roots = []; this.renderTree(); this.rows = []; this.renderGrid();
     this.status('Načítavam knižnicu…');
-    const me = await vv.api('GET', '/me?fields=name,uri');
+    let me = await vv.api('GET', '/me?fields=name,uri');
+    if (!me.ok && vv.accountsList && vv.accountSwitch && !this.restoreTried) {
+      // Prihlásenie sa stratilo (napr. po reštarte), ale účty máme uložené – obnovíme aktívny účet.
+      this.restoreTried = true;
+      try {
+        const L = await vv.accountsList(), id = L.active || (L.accounts[0] && L.accounts[0].id);
+        if (id) { await vv.accountSwitch(id); me = await vv.api('GET', '/me?fields=name,uri'); }
+      } catch {}
+    }
     if (!me.ok) { Account.setUser(null); this.status('Na zobrazenie knižnice sa prihláste do Vimea (ikona osoby hore vpravo).'); return; }
     Account.setUser(me.json.name);
     this.activeId = null; this.accounts = [];

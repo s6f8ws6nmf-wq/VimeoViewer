@@ -74,6 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         VimeoAPI.shared.webBridge = WebSession.shared
+        AccountStore.shared.restoreIfNeeded { }
         UI.applyAppearance()
         refreshIconCache()
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { Updater.shared.checkInBackground() }

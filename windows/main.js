@@ -497,7 +497,7 @@ async function installCookies(list) {
   for (const c of list) {
     try {
       await session.defaultSession.cookies.set({ url: cookieUrl(c), name: c.name, value: c.value, domain: c.domain, path: c.path,
-        secure: !!c.secure, httpOnly: !!c.httpOnly, expirationDate: c.expirationDate, sameSite: c.sameSite });
+        secure: !!c.secure, httpOnly: !!c.httpOnly, expirationDate: c.expirationDate || (Date.now() / 1000 + 180 * 86400), sameSite: c.sameSite });
     } catch {}
   }
 }

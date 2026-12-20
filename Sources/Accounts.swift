@@ -60,7 +60,8 @@ final class AccountStore {
         let g = DispatchGroup()
         for c in cks {
             var p: [HTTPCookiePropertyKey: Any] = [.name: c.name, .value: c.value, .domain: c.domain, .path: c.path]
-            if let e = c.expires { p[.expires] = Date(timeIntervalSince1970: e) }
+            // Relačné cookies (bez dátumu platnosti) by po zatvorení appky zmizli – dáme im platnosť, aby prihlásenie ostalo.
+            p[.expires] = Date(timeIntervalSince1970: c.expires ?? Date().addingTimeInterval(180 * 86400).timeIntervalSince1970)
             if c.secure { p[.secure] = "TRUE" }
             if c.httpOnly { p[HTTPCookiePropertyKey("HttpOnly")] = "TRUE" }
             guard let cookie = HTTPCookie(properties: p) else { continue }
@@ -94,7 +95,32 @@ final class AccountStore {
                 self.data.active = acc.id
             }
             self.persist()
+            self.persistSessionCookies(cookies)
             completion(nil)
+        }
+    }
+
+    /// Prihlasovacie cookies bez dátumu platnosti (relačné) prepíše verziou s platnosťou, aby ich WebKit uložil na disk.
+    private func persistSessionCookies(_ cookies: [HTTPCookie]) {
+        for c in cookies where c.expiresDate == nil {
+            var p = c.properties ?? [:]
+            p.removeValue(forKey: .discard)
+            p[.expires] = Date().addingTimeInterval(180 * 86400)
+            if let n = HTTPCookie(properties: p) { cookieStore.setCookie(n, completionHandler: nil) }
+        }
+    }
+
+    /// Po štarte appky: ak v úložisku nie je žiadne prihlásenie Vimea, obnoví cookies aktívneho (alebo prvého) účtu.
+    func restoreIfNeeded(completion: @escaping () -> Void) {
+        vimeoCookies { [weak self] cookies in
+            guard let self = self, cookies.isEmpty,
+                  let acc = self.data.accounts.first(where: { $0.id == self.data.active }) ?? self.data.accounts.first else { completion(); return }
+            self.install(acc.cookies) {
+                self.data.active = acc.id
+                self.persist()
+                WebSession.shared.resetSession()
+                completion()
+            }
         }
     }
 
