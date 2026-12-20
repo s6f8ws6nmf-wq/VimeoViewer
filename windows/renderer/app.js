@@ -60,12 +60,28 @@ function setMode(m) {
 }
 function setTitle(t, s) { $('winTitle').textContent = t; $('winSub').textContent = s || ''; document.title = t + ' – Vimeo Viewer'; }
 
-$('tabLibrary').onclick = () => setMode('library');
-$('tabVideo').onclick = () => setMode('video');
-$('btnBack').onclick = () => { if (mode === 'video') setMode('library'); else Library.up(); };
-$('btnHome').onclick = () => { setMode('library'); Library.goRoot(); };
-$('btnBrowse').onclick = () => vv.openBrowse('https://vimeo.com/');
-$('btnLogin').onclick = () => Account.click();
+// Navigácia späť / dopredu
+const Nav = {
+  fwd: [], busy: false,
+  canBack() { return mode === 'video' || !!Library.query || Library.stack.length > 1; },
+  update() { $('btnBack').disabled = !this.canBack(); $('btnFwd').disabled = !this.fwd.length; },
+  run(f) { this.busy = true; try { f(); } finally { this.busy = false; } this.update(); },
+  back() {
+    if (!this.canBack()) return;
+    if (mode === 'video') { this.fwd.push({ mode: 'video' }); this.run(() => setMode('library')); return; }
+    this.fwd.push({ mode: 'library', stack: Library.stack.map(x => ({ ...x })), query: Library.query });
+    this.run(() => Library.up());
+  },
+  forward() {
+    const f = this.fwd.pop(); if (!f) return;
+    if (f.mode === 'video') { if (Video.ref) this.run(() => setMode('video')); else this.update(); return; }
+    this.run(() => { Library.stack = f.stack; Library.query = f.query; $('libSearch').value = f.query || ''; Library.load(); });
+  },
+};
+$('tabLibrary').onclick = () => { setMode('library'); Nav.update(); };
+$('tabVideo').onclick = () => { setMode('video'); Nav.update(); };
+$('btnBack').onclick = () => Nav.back();
+$('btnFwd').onclick = () => Nav.forward();
 $('btnReload').onclick = () => { if (mode === 'library') Library.reload(); else if (Video.ref) Video.open({ ...Video.ref }, Player.time); };
 $('address').addEventListener('keydown', e => {
   if (e.key !== 'Enter') return;
@@ -77,11 +93,12 @@ $('address').addEventListener('keydown', e => {
 });
 $('btnMenu').onclick = async () => {
   const id = await vv.menu([
-    { id: 'login', label: 'Prihlásiť sa do Vimea…' }, { id: 'logout', label: 'Odhlásiť sa' }, '-',
+    { id: 'home', label: 'Domov (úvod knižnice)' }, { id: 'account', label: Account.name ? `Účet: ${Account.name}…` : 'Prihlásiť sa do Vimea…' }, { id: 'browse', label: 'Prehliadať vimeo.com v Safari / prehliadači' }, '-',
     { id: 'upload', label: 'Nahrať video… (Ctrl+U)' }, { id: 'transfers', label: 'Prenosy (nahrávanie a sťahovanie)' }, '-',
-    { id: 'settings', label: 'Nastavenia…' }, { id: 'updates', label: 'Skontrolovať aktualizácie…' }, '-',
+    { id: 'settings', label: 'Nastavenia…' }, { id: 'updates', label: 'Skontrolovať aktualizácie…' }, { id: 'logout', label: 'Odhlásiť sa' }, '-',
     { id: 'help', label: 'Návod k aplikácii (F1)' }, { id: 'diag', label: 'Diagnostika…' }, { id: 'senddiag', label: 'Poslať diagnostiku vývojárovi…' }, { id: 'mail', label: 'Napísať vývojárovi…' }, { id: 'about', label: 'O aplikácii' }]);
-  ({ login: () => Account.login(), logout: () => Account.logout(), upload: () => { setMode('library'); Library.upload(); },
+  ({ home: () => { setMode('library'); Library.goRoot(); }, account: () => Account.click(), browse: () => vv.openBrowse('https://vimeo.com/'),
+     logout: () => Account.logout(), upload: () => { setMode('library'); Library.upload(); },
      transfers: () => Transfers.show(), settings: () => Settings.show(), updates: () => vv.checkUpdates(), help: () => Help.show(),
      diag: () => Diagnostics.show(), senddiag: () => vv.emailDeveloper(true).then(r => toast(r.ok ? '✓ Otvára sa e-mail – záznam je v schránke' + (r.file ? ' aj na ploche' : '') : 'E-mail sa nepodarilo otvoriť')), mail: () => vv.emailDeveloper(false), about: async () => { const i = await vv.appInfo(); About.show(i); } }[id] || (() => {}))();
 };
@@ -97,7 +114,7 @@ document.addEventListener('keydown', e => {
 
 // ====================================================== Modálne okná
 const Modal = {
-  open(html) { $('modalBox').innerHTML = html; $('modal').classList.remove('hidden'); },
+  open(html) { $('modalBox').classList.remove('wide'); $('modalBox').innerHTML = html; $('modal').classList.remove('hidden'); },
   close() { $('modal').classList.add('hidden'); $('modalBox').innerHTML = ''; },
   alert(title, text) {
     this.open(`<h2>${esc(title)}</h2><p style="white-space:pre-wrap">${esc(text)}</p><div class="btns"><button class="primary" id="mOk">OK</button></div>`);
@@ -118,9 +135,9 @@ const Account = {
   name: null,
   setUser(name) {
     this.name = name || null;
-    const b = $('btnLogin');
+    const b = $('btnMenu');
     b.classList.toggle('on', !!this.name);
-    b.title = this.name ? `Prihlásený ako ${this.name}` : 'Prihlásiť sa do Vimea';
+    b.title = this.name ? `Menu · prihlásený ako ${this.name}` : 'Menu';
   },
   // Klik na ikonu osoby: prihlásený → len stav a Odhlásiť; inak prihlásenie.
   async click() {
@@ -1461,28 +1478,38 @@ $('trClose').onclick = () => $('transfers').classList.add('hidden');
 
 // ====================================================== Nastavenia, Návod, Diagnostika
 const Settings = {
-  async show() {
+  tab: 'look',
+  async show(tab) {
+    if (tab) this.tab = tab;
     const s = await vv.settingsGet();
     const d = await vv.defaultBrowserStatus();
+    const tabs = [['look', 'Vzhľad'], ['links', 'Odkazy'], ['ai', 'AI a prepis'], ['accounts', 'Účty']];
+    const pages = {
+      look: `<div class="set-card"><h3>Motív</h3><div class="row"><span>Farebný režim aplikácie</span><select id="setTheme"><option value="auto">Automatický (podľa systému)</option><option value="light">Svetlý</option><option value="dark">Tmavý</option></select></div></div>`,
+      links: `<div class="set-card"><h3>Odkazy na Vimeo</h3>
+        <p>Aby sa odkazy na Vimeo z PowerPointu, PDF, Outlooku a iných aplikácií otvárali v tejto aplikácii, nastavte Vimeo Viewer ako predvolený prehliadač. Ostatné odkazy sa okamžite pošlú do vášho pôvodného prehliadača.</p>
+        <p class="small">${d.isDefault ? '✓ Vimeo Viewer je predvolený prehliadač' : 'Vimeo odkazy sa zatiaľ otvárajú v inom prehliadači'}${d.fallback ? ' · ostatné odkazy: ' + esc(d.fallback.split(/[\\/]/).pop()) : ''}</p>
+        <button id="setDefault">Nastaviť ako predvolený prehliadač…</button></div>`,
+      ai: `<div class="set-card"><h3>AI prepis a AI zhrnutie (Groq)</h3>
+        <p>Aplikácia má zabudovaný kľúč, takže AI funguje hneď. Vlastný kľúč (zadarmo na console.groq.com) zadajte len ak chcete používať svoj účet. <a class="ext" id="groqHelp">Návod krok za krokom</a></p>
+        <div id="groqBox"></div></div>
+        <div class="set-card"><h3>Preklad prepisu</h3><p>Preklad je úplne zadarmo a bez nastavovania – Google Prekladač, pri výpadku open-source Lingva Translate.</p></div>`,
+      accounts: `<div class="set-card"><h3>Vimeo účty</h3>
+        <p>${Account.name ? `Aktívny účet: <b>${esc(Account.name)}</b>.` : 'Zatiaľ nie ste prihlásený.'} Viac účtov a ich prepínanie nájdete po kliknutí na tlačidlo nižšie.</p>
+        <button id="setAccounts">Spravovať účty…</button></div>`,
+    };
     Modal.open(`<h2>Nastavenia</h2>
-      <h3>Vzhľad</h3>
-      <div class="row"><span>Motív</span><select id="setTheme"><option value="auto">Automatický (podľa systému)</option><option value="light">Svetlý</option><option value="dark">Tmavý</option></select></div>
-      <h3>Odkazy na Vimeo</h3>
-      <p>Aby sa odkazy na Vimeo z PowerPointu, PDF, Outlooku a iných aplikácií otvárali v tejto aplikácii, nastavte Vimeo Viewer ako predvolený prehliadač. Ostatné odkazy sa okamžite pošlú do vášho pôvodného prehliadača.</p>
-      <p class="small">${d.isDefault ? '✓ Vimeo Viewer je predvolený prehliadač' : 'Vimeo odkazy sa zatiaľ otvárajú v inom prehliadači'}${d.fallback ? ' · ostatné odkazy: ' + esc(d.fallback.split('\\').pop()) : ''}</p>
-      <button id="setDefault">Nastaviť ako predvolený prehliadač…</button>
-      <p class="small">Otvorí sa Nastavenia Windows → Predvolené aplikácie → Vimeo Viewer. Pri „HTTP“ a „HTTPS“ zvoľte Vimeo Viewer.</p>
-      <h3>Preklad prepisu</h3>
-      <p>Preklad je úplne zadarmo a bez nastavovania – Google Prekladač, pri výpadku open-source Lingva Translate.</p>
-      <h3>AI prepis a AI zhrnutie (Groq)</h3>
-      <p>Aplikácia má zabudovaný kľúč, takže AI funguje hneď. Vlastný kľúč (zadarmo na console.groq.com) zadajte len ak chcete používať svoj účet. <a class="ext" id="groqHelp">Návod krok za krokom</a></p>
-      <div id="groqBox"></div>
+      <div class="set-tabs">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${k === this.tab ? 'on' : ''}">${n}</button>`).join('')}</div>
+      ${pages[this.tab]}
       <div class="btns"><button class="primary" id="mOk">Zavrieť</button></div>`);
-    $('setTheme').value = Theme.get();
-    $('setTheme').onchange = e => Theme.set(e.target.value);
-    $('setDefault').onclick = () => vv.makeDefaultBrowser();
-    $('groqHelp').onclick = () => Help.show('groq');
+    $('modalBox').classList.add('wide');
+    document.querySelectorAll('.set-tabs button').forEach(b => b.onclick = () => this.show(b.dataset.tab));
     $('mOk').onclick = () => Modal.close();
+    if ($('setTheme')) { $('setTheme').value = Theme.get(); $('setTheme').onchange = e => Theme.set(e.target.value); }
+    if ($('setDefault')) $('setDefault').onclick = () => vv.makeDefaultBrowser();
+    if ($('setAccounts')) $('setAccounts').onclick = () => Account.click();
+    if (this.tab !== 'ai') return;
+    $('groqHelp').onclick = () => Help.show('groq');
     const box = $('groqBox');
     const view = cur => {
       box.innerHTML = cur
@@ -1510,12 +1537,12 @@ const Help = {
     Modal.open(`<h2>Vimeo Viewer – návod</h2>` +
       sec('Inštalácia a nastavenie', [
         'Spustite <code>VimeoViewer-Setup.exe</code>. Windows ukáže modré okno „Systém Windows ochránil váš počítač“, lebo aplikácia nie je podpísaná certifikátom. Kliknite <b>Ďalšie informácie → Spustiť aj tak</b>. Inštalácia prebehne sama a vytvorí odkaz na ploche aj v ponuke Štart.',
-        'Prihláste sa cez ikonu 👤 vpravo hore. Funguje aj prihlásenie cez Google.',
+        'Prihláste sa cez menu ☰ vľavo hore → Prihlásiť sa do Vimea. Funguje aj prihlásenie cez Google.',
         'Aby sa odkazy na Vimeo z PowerPointu, PDF alebo Outlooku otvárali v aplikácii, otvorte <b>☰ → Nastavenia → Nastaviť ako predvolený prehliadač</b>. V Nastaveniach Windows potom pri <b>HTTP</b> a <b>HTTPS</b> vyberte <b>Vimeo Viewer</b>. Ostatné odkazy aplikácia pošle do vášho pôvodného prehliadača.',
-        'Windows verzia má rovnaké funkcie ako Mac verzia. Menu je pod ikonou ☰ vpravo hore (Nastavenia, Prenosy, Návod cez F1, Diagnostika, Aktualizácie). Obraz v obraze funguje, keďže aplikácia beží na Chrome. Ďalšie verzie sa aktualizujú samy.',
+        'Windows verzia má rovnaké funkcie ako Mac verzia. Menu je pod ikonou ☰ vľavo hore (Nastavenia, Prenosy, Návod cez F1, Diagnostika, Aktualizácie). Obraz v obraze funguje, keďže aplikácia beží na Chrome. Ďalšie verzie sa aktualizujú samy.',
       ]) +
-      sec('Úvod', ['Hore prepínate Knižnica (Ctrl+1) a Video (Ctrl+2). 🌐 otvorí web vimeo.com, ⌂ sa vráti na úvodnú obrazovku knižnice.', 'Do adresného riadku vložte odkaz na Vimeo, číslo videa alebo hľadaný výraz.']) +
-      sec('Prihlásenie', ['Ikona 👤 hore vpravo otvorí prihlásenie do Vimea (aj cez Google/Apple). Po prihlásení sa okno samo zavrie.', 'Prihlásenie je potrebné pre knižnicu, komentáre, nahrávanie a sťahovanie.']) +
+      sec('Úvod', ['Hore prepínate Knižnica (Ctrl+1) a Video (Ctrl+2); šípky ‹ › idú späť a dopredu. V menu ☰ nájdete Domov, účet a prehliadanie vimeo.com. Obnoviť je v pravej časti adresného riadku.', 'Do adresného riadku vložte odkaz na Vimeo, číslo videa alebo hľadaný výraz.']) +
+      sec('Prihlásenie', ['Menu ☰ → Prihlásiť sa do Vimea (aj cez Google/Apple). Po prihlásení sa okno samo zavrie.', 'Prihlásenie je potrebné pre knižnicu, komentáre, nahrávanie a sťahovanie.']) +
       sec('Knižnica', ['Vľavo je strom priečinkov – ▸ rozbalí podpriečinky, kliknutím priečinok otvoríte.', 'Presun: chyťte dlaždicu videa alebo priečinka a pustite ju na priečinok v mriežke alebo v strome. Alebo pravý klik → „Presunúť do priečinka…“. Pravý klik → „Premenovať…“. Tlačidlo „Nový priečinok“ vytvorí priečinok v otvorenom mieste.', 'Nahratie: „Nahrať video…“ → vyberte súbory → zadajte názov každého videa a vyberte priečinok, kam sa nahrá.', 'Hľadanie (pole hore alebo adresný riadok) nájde videá aj priečinky už počas písania.', 'Vpravo je mriežka: priečinky, potom videá. Cesta hore slúži na návrat, ‹ ide o úroveň vyššie.', 'Obľúbené: ☆ pri ceste alebo pravý klik na priečinok. Obľúbené sú navrchu bočného panela.', 'Pravý klik na video: Otvoriť, Stiahnuť, Kopírovať odkaz. „Nahrať video…“ (Ctrl+U) nahrá videá do otvoreného priečinka.']) +
       sec('Video a ovládanie', ['Ovládanie je v lište pod videom: prehrať/pauza (Ctrl+Enter), ±10 s, čas, časová os, hlasitosť, rýchlosť, titulky (CC), kvalita, obraz v obraze, celá obrazovka.', 'Bodky na časovej osi sú komentáre – oranžové od kolaborátorov, modré s časom v texte. Prejdite myšou pre text, kliknite pre skok.']) +
       sec('Prepis', ['Prepis sa načíta automaticky. Kliknutím na vetu pretočíte video, aktuálna veta sa zvýrazňuje.', '„Jazyk“: originál alebo preklad (slovenčina, čeština, angličtina…). Voľbu si aplikácia pamätá.', 'Menu ⋯: kopírovať, uložiť .txt / .srt, nahrať vlastné titulky na Vimeo. Hľadanie: Ctrl+F.']) +
@@ -1526,7 +1553,7 @@ const Help = {
         '<b>3. API Keys:</b> po prihlásení otvorte v ľavom menu <b>API Keys</b> (adresa console.groq.com/keys).',
         '<b>4. Vytvorte kľúč:</b> kliknite <b>Create API Key</b>, ako názov napíšte napr. <i>Vimeo Viewer</i> a potvrďte <b>Submit</b>.',
         '<b>5. Skopírujte kľúč:</b> zobrazí sa dlhý text začínajúci <code>gsk_</code>. Kliknite na ikonu kopírovania (alebo ho označte a Ctrl+C). <b>Groq ho ukáže iba raz</b> – ak ho stratíte, jednoducho vytvorte nový.',
-        '<b>6. Vložte kľúč do aplikácie:</b> ☰ (vpravo hore) → <b>Nastavenia</b> → <b>Použiť vlastný kľúč…</b> → vložte <b>Ctrl+V</b> → <b>Uložiť</b>. Uložený kľúč sa potom ukáže len ako „✓ Používa sa váš kľúč“ s tlačidlami Zmeniť / Odstrániť.',
+        '<b>6. Vložte kľúč do aplikácie:</b> ☰ (vľavo hore) → <b>Nastavenia</b> → záložka <b>AI a prepis</b> → <b>Použiť vlastný kľúč…</b> → vložte <b>Ctrl+V</b> → <b>Uložiť</b>. Uložený kľúč sa potom ukáže len ako „✓ Používa sa váš kľúč“ s tlačidlami Zmeniť / Odstrániť.',
         '<b>7. Hotovo:</b> otvorte video → panel Prepis → karta <b>AI prepis</b> → zvoľte jazyk reči (alebo automaticky) → <b>Vytvoriť AI prepis</b>. Potom môžete v karte <b>AI zhrnutie</b> kliknúť <b>Zhrnúť video</b>.',
         '<b>Limity:</b> bezplatný účet má limit na množstvo zvuku a textu za hodinu/deň. Pri jeho dosiahnutí aplikácia chvíľu počká a pokračuje sama; pri veľmi dlhých videách to môže trvať dlhšie.',
         '<b>Problémy:</b> „Neplatný Groq API kľúč“ – kľúč je zle skopírovaný (chýba časť alebo je navyše medzera), vytvorte nový a vložte ho znova. „Súbor videa nie je dostupný“ – musíte byť prihlásený a mať k videu prístup (vlastník/tím alebo povolené sťahovanie).',
@@ -1601,3 +1628,10 @@ const Diagnostics = {
 
 // ====================================================== Štart
 setMode('library');
+
+// Navigácia: tlačidlá späť/dopredu sledujú otváranie priečinkov a videí
+for (const [obj, fn] of [[Library, 'load'], [Video, 'open']]) {
+  const o = obj[fn];
+  obj[fn] = function (...a) { if (!Nav.busy) Nav.fwd = []; const r = o.apply(this, a); Nav.update(); return r; };
+}
+Nav.update();

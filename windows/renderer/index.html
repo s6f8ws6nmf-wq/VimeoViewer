@@ -8,18 +8,18 @@
 </head>
 <body>
 <header id="toolbar">
-  <button class="icon" id="btnBack" title="Späť" data-i="back"></button>
+  <button class="icon" id="btnMenu" title="Menu" data-i="menu"></button>
+  <button class="icon nav" id="btnBack" title="Späť" data-i="back"></button>
+  <button class="icon nav" id="btnFwd" title="Dopredu" data-i="fwd"></button>
   <div class="seg">
-    <button id="tabLibrary" class="active">Knižnica</button>
-    <button id="tabVideo">Video</button>
+    <button id="tabLibrary" class="active" title="Knižnica (Ctrl+1)" data-i="books"></button>
+    <button id="tabVideo" title="Video (Ctrl+2)" data-i="video"></button>
   </div>
   <div id="titleBox"><div id="winTitle">Knižnica</div><div id="winSub"></div></div>
-  <input id="address" placeholder="Odkaz na Vimeo, číslo videa alebo hľadaný výraz">
-  <button class="icon" id="btnReload" title="Obnoviť" data-i="reload"></button>
-  <button class="icon" id="btnHome" title="Domov" data-i="home"></button>
-  <button class="icon" id="btnBrowse" title="Prehliadať vimeo.com" data-i="globe"></button>
-  <button class="icon" id="btnLogin" title="Prihlásiť sa do Vimea" data-i="user"></button>
-  <button class="icon" id="btnMenu" title="Menu" data-i="menu"></button>
+  <div id="addrWrap">
+    <input id="address" placeholder="Odkaz na Vimeo, číslo videa alebo hľadaný výraz">
+    <button class="icon" id="btnReload" title="Obnoviť" data-i="reload"></button>
+  </div>
 </header>
 
 <!-- KNIŽNICA -->

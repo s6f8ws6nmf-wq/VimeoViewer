@@ -2,6 +2,9 @@
 'use strict';
 const ICONS = {
   back: '<path d="M15 18l-6-6 6-6"/>',
+  fwd: '<path d="M9 18l6-6-6-6"/>',
+  books: '<path d="M4.5 4v16M9.5 4v16M14.5 4v16"/><path d="M18.2 5.5l3.3 14"/>',
+  video: '<rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="M16 10.5l5-3v9l-5-3z"/>',
   chev: '<path d="M6 9l6 6 6-6"/>',
   reload: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/>',
   home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
