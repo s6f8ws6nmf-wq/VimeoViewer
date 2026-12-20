@@ -31,6 +31,15 @@ final class BrowserForwarder {
         return BrowserForwarder.appName(url)
     }
 
+    /// Otvorí adresu priamo v Safari (ak nie je dostupný, v predvolenom prehliadači).
+    static func openInSafari(_ url: URL) {
+        if let safari = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari") {
+            NSWorkspace.shared.open([url], withApplicationAt: safari, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
+        } else {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     static func appName(_ appURL: URL) -> String {
         var n = FileManager.default.displayName(atPath: appURL.path)
         if n.hasSuffix(".app") { n = String(n.dropLast(4)) }

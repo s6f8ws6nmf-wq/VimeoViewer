@@ -9,6 +9,8 @@ final class LoginWindowController: NSWindowController, WKScriptMessageHandler, W
 
     private let emailField = NSTextField()
     private let passField = NSSecureTextField()
+    private let otpField = NSTextField()
+    private var otpExtra: [String: Any] = [:]
     private let statusLabel = UI.wrappingLabel("", size: 12)
     private let accountLabel = UI.label("Zisťujem stav prihlásenia…", size: 12, color: .secondaryLabelColor)
     private let spinner = NSProgressIndicator()
@@ -21,7 +23,7 @@ final class LoginWindowController: NSWindowController, WKScriptMessageHandler, W
     private var pending: [() -> Void] = []
 
     init() {
-        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 360),
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 420),
                            styleMask: [.titled, .closable], backing: .buffered, defer: false)
         win.isReleasedWhenClosed = false
         win.title = "Prihlásenie do Vimea"
@@ -44,6 +46,10 @@ final class LoginWindowController: NSWindowController, WKScriptMessageHandler, W
         titleLabel = title
         emailField.placeholderString = "E-mail"
         passField.placeholderString = "Heslo"
+        otpField.placeholderString = "Overovací kód z e-mailu (6 číslic)"
+        otpField.target = self
+        otpField.action = #selector(login)
+        otpField.isHidden = true
         passField.target = self
         passField.action = #selector(login)
         loginButton = UI.button("Prihlásiť sa", target: self, action: #selector(login))
@@ -59,8 +65,8 @@ final class LoginWindowController: NSWindowController, WKScriptMessageHandler, W
         let accountRow = NSStackView(views: [accountLabel, NSView(), logoutButton])
         accountRow.orientation = .horizontal
 
-        let hint = UI.wrappingLabel("Účet cez Google/Apple alebo s dvojfázovým overením? Použite prihlásenie cez webovú stránku.", size: 11)
-        let web = UI.button("Prihlásiť cez webovú stránku", symbol: "globe", target: self, action: #selector(openWeb))
+        let hint = UI.wrappingLabel("Ak Vimeo pošle overovací kód na e-mail, objaví sa pole na jeho zadanie. Účet cez Google/Apple: prihláste sa v Safari (nižšie).", size: 11)
+        let web = UI.button("Otvoriť Vimeo v Safari", symbol: "globe", target: self, action: #selector(openWeb))
         web.controlSize = .small
 
         let webkit = Bundle(identifier: "com.apple.WebKit")?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
@@ -69,7 +75,7 @@ final class LoginWindowController: NSWindowController, WKScriptMessageHandler, W
         let sep = UI.separator()
         formViews = [emailField, passField, row, sep, hint, web]
         for v in formViews { v.isHidden = true }
-        let stack = UI.vstack([title, accountRow, emailField, passField, row, statusLabel, sep, hint, web, version],
+        let stack = UI.vstack([title, accountRow, emailField, passField, otpField, row, statusLabel, sep, hint, web, version],
                               spacing: 9, insets: NSEdgeInsets(top: 20, left: 22, bottom: 16, right: 22))
         let root = NSView()
         root.addSubview(stack)
@@ -112,6 +118,7 @@ final class LoginWindowController: NSWindowController, WKScriptMessageHandler, W
             setAccount(body["user"] as? String)
             Diagnostics.shared.log("Prihlásenie", "stav: \(body["user"] as? String ?? "neprihlásený") (\(body["info"] as? String ?? ""))")
         case "login":
+            if body["ok"] as? Bool != true { Diagnostics.shared.log("Prihlásenie (odpoveď)", String((body["raw"] as? String ?? "").prefix(600))) }
             Diagnostics.shared.log("Prihlásenie", "pokus: ok=\(body["ok"] as? Bool ?? false) HTTP \((body["status"] as? NSNumber)?.intValue ?? 0) \(body["error"] as? String ?? "") \(body["info"] as? String ?? "") | \(body["snippet"] as? String ?? "")")
             spinner.stopAnimation(nil)
             loginButton.isEnabled = true
@@ -120,6 +127,9 @@ final class LoginWindowController: NSWindowController, WKScriptMessageHandler, W
                 statusLabel.textColor = .systemGreen
                 statusLabel.stringValue = "✓ Prihlásenie úspešné."
                 passField.stringValue = ""
+                otpField.stringValue = ""
+                otpField.isHidden = true
+                otpExtra = [:]
                 onLoggedIn?()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.window?.close() }
             } else {
@@ -130,7 +140,15 @@ final class LoginWindowController: NSWindowController, WKScriptMessageHandler, W
                 if let sn = body["snippet"] as? String, !sn.isEmpty { msg += "\nVimeo: „\(sn.prefix(160))“" }
                 let sn = (body["snippet"] as? String ?? "").lowercased()
                 if (body["status"] as? NSNumber)?.intValue == 418 || sn.contains("passcode") || sn.contains("otp") {
-                    msg = "Vimeo vyžaduje overovací kód (poslal ho na váš e-mail). Prihláste sa cez webovú stránku – tlačidlo nižšie – kód tam zadáte."
+                    let invalid = sn.contains("invalid") && !otpField.isHidden && !otpField.stringValue.isEmpty
+                    if let ex = body["extra"] as? [String: Any], !ex.isEmpty { otpExtra = ex }
+                    Diagnostics.shared.log("Prihlásenie (2FA)", "odpoveď: \(body["raw"] as? String ?? "") | extra: \(otpExtra.keys.sorted().joined(separator: ","))")
+                    otpField.isHidden = false
+                    window?.makeFirstResponder(otpField)
+                    statusLabel.textColor = .systemOrange
+                    statusLabel.stringValue = invalid ? "Kód nesedí alebo vypršal. Skontrolujte e-mail a zadajte ho znova."
+                                                      : "Vimeo poslalo na váš e-mail 6-ciferný kód. Zadajte ho vyššie a kliknite Prihlásiť sa."
+                    return
                 } else {
                     msg += "\nPodrobnosti: Pomoc → Diagnostika."
                 }
@@ -171,7 +189,10 @@ final class LoginWindowController: NSWindowController, WKScriptMessageHandler, W
         statusLabel.stringValue = "Prihlasujem…"
         loginButton.isEnabled = false
         spinner.startAnimation(nil)
-        run("window.vvLogin(\(PlayerViewController.jsString(email)), \(PlayerViewController.jsString(pass)))")
+        let otp = otpField.isHidden ? "" : otpField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        var extraJS = "{}"
+        if !otp.isEmpty, JSONSerialization.isValidJSONObject(otpExtra), let d = try? JSONSerialization.data(withJSONObject: otpExtra), let t = String(data: d, encoding: .utf8) { extraJS = t }
+        run("window.vvLogin(\(PlayerViewController.jsString(email)), \(PlayerViewController.jsString(pass)), \(PlayerViewController.jsString(otp)), \(extraJS))")
     }
 
     @objc private func logout() {
@@ -195,27 +216,7 @@ final class LoginWindowController: NSWindowController, WKScriptMessageHandler, W
 
     /// Prihlásenie priamo na vimeo.com/log_in (podporuje overovací kód, Google, Apple…). Rovnaké cookies ako zvyšok appky.
     @objc private func openWeb() {
-        if webLoginWindow == nil {
-            let cfg = WebKitFactory.configuration()
-            let v = WKWebView(frame: NSRect(x: 0, y: 0, width: 520, height: 700), configuration: cfg)
-            v.navigationDelegate = self
-            v.uiDelegate = self
-            v.allowsBackForwardNavigationGestures = true
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 700),
-                             styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-            w.isReleasedWhenClosed = false
-            w.title = "Vimeo – prihlásenie"
-            w.contentView = v
-            w.center()
-            webLoginWindow = w
-            webLoginView = v
-            webTitleObs = v.observe(\.title, options: [.new]) { [weak w] view, _ in
-                if let t = view.title, !t.isEmpty { w?.title = "Vimeo – \(t)" }
-            }
-        }
-        webLoginView?.load(URLRequest(url: URL(string: "https://vimeo.com/log_in")!))
-        webLoginWindow?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        BrowserForwarder.openInSafari(URL(string: "https://vimeo.com/log_in")!)
     }
 
     // Vyskakovacie okná (Google/Apple prihlásenie) otvoríme v tom istom okne.
@@ -285,22 +286,26 @@ final class LoginWindowController: NSWindowController, WKScriptMessageHandler, W
       return viewerRv().then(function(v){ return v.xsrft || v.xsrf || v.token; }, function(){ return null; })
         .then(function(t){ if (t) return t; return viewerNext().then(function(v){ return v.xsrft || v.xsrf || v.token; }); });
     }
-    window.vvLogin = function(email, pass){
-      var status = 0, snippet = '';
+    window.vvLogin = function(email, pass, otp, extraIn){
+      var status = 0, snippet = '', raw = '', extra = {};
       xsrfToken().then(function(token){
         if (!token) throw new Error('Vimeo nevrátilo bezpečnostný kľúč (xsrft)');
-        var body = new URLSearchParams({ action: 'login', email: email, password: pass, service: 'vimeo', token: token });
+        var fields = { action: 'login', email: email, password: pass, service: 'vimeo', token: token };
+        if (otp) { fields.otp = otp; for (var k in (extraIn || {})) fields[k] = extraIn[k]; }
+        var body = new URLSearchParams(fields);
         return fetch('/log_in', { method: 'POST', credentials: 'include',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' },
           body: body.toString() }).then(function(r){
             status = r.status;
             return r.text().then(function(t){
+              raw = t.slice(0, 1500);
               snippet = t.replace(/<script[\\s\\S]*?<\\/script>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 240);
+              try { var j = JSON.parse(t); for (var k in j) if (/otp/i.test(k) && !/^has_error/i.test(k) && typeof j[k] !== 'boolean' && typeof j[k] !== 'object') extra[k] = j[k]; } catch (e) {}
             });
           });
       }).then(function(){
         return whoAmI().then(function(w){
-          post({ type: 'login', ok: !!w.user, user: w.user, status: status, info: w.info, snippet: snippet });
+          post({ type: 'login', ok: !!w.user, user: w.user, status: status, info: w.info, snippet: snippet, raw: raw, extra: extra });
         });
       }).catch(function(e){ post({ type: 'login', ok: false, error: String((e && e.message) || e), status: status, snippet: snippet }); });
     };

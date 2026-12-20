@@ -286,7 +286,9 @@ final class WebShellWindowController: NSWindowController, WKScriptMessageHandler
         // Odkazy a schránka
         case "openExternal", "openBrowse":
             if let s = str(a, 0), let u = URL(string: s) {
-                if u.scheme?.lowercased() == "mailto" { NSWorkspace.shared.open(u) } else { BrowserForwarder.shared.open([u]) }
+                if u.scheme?.lowercased() == "mailto" { NSWorkspace.shared.open(u) }
+                else if m == "openBrowse" { BrowserForwarder.openInSafari(u) }
+                else { BrowserForwarder.shared.open([u]) }
             }
             done(true, true)
 

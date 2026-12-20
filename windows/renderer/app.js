@@ -283,7 +283,13 @@ const Library = {
     let path = (node.folder ? `${node.folder}/items` : `${node.owner}/folders/root`) + '?per_page=100&fields=type,folder.uri,folder.name';
     const kids = [];
     while (path) {
-      const r = await vv.api('GET', path);
+      let r = await vv.api('GET', path);
+      if (!r.ok && !node.folder && /folders\/root/.test(path) && /404|found/i.test(r.error || '')) {
+        // Účty bez koreňového priečinka: priečinky sú dostupné ako „projects“.
+        const pr = await vv.api('GET', `${node.owner}/projects?per_page=100&fields=uri,name`);
+        if (pr.ok) for (const p of pr.json.data || []) kids.push({ title: p.name, owner: node.owner, folder: p.uri, parent: node, children: null, open: false, icon: 'folder' });
+        break;
+      }
       if (!r.ok) break;
       for (const d of r.json.data || []) if (d.type === 'folder' && d.folder) kids.push({ title: d.folder.name, owner: node.owner, folder: d.folder.uri, parent: node, children: null, open: false, icon: 'folder' });
       path = r.json.paging && r.json.paging.next;
@@ -381,6 +387,7 @@ const Library = {
     const r = await vv.api('GET', path);
     if (id !== this.req) return;
     this.loading = false;
+    if (!r.ok && /folders\/root/.test(path) && /404|found/i.test(r.error || '')) { await this.fetchFlat(id); return; }
     if (!r.ok) {
       if (!this.rows.length) {
         if (this.stack.length > 1 && !this.query) { this.stack = [this.stack[0]]; this.load(); }
@@ -398,6 +405,23 @@ const Library = {
     this.next = r.json.paging && r.json.paging.next;
     this.renderGrid();
     this.status(this.rows.length ? '' : (this.query ? 'Nič sa nenašlo.' : 'Prázdny priečinok.'));
+  },
+
+  // Účet bez koreňového priečinka: priečinky z „projects“ + všetky videá účtu.
+  async fetchFlat(id) {
+    const [pr, vr] = await Promise.all([
+      vv.api('GET', `${this.owner}/projects?per_page=100&fields=uri,name,modified_time`),
+      vv.api('GET', `${this.owner}/videos?per_page=100&fields=${VIDEO_FIELDS}`),
+    ]);
+    if (id !== this.req) return;
+    this.rows = [];
+    if (pr.ok) for (const p of pr.json.data || []) this.rows.push({ folder: true, uri: p.uri, name: p.name, date: p.modified_time });
+    if (vr.ok) for (const d of vr.json.data || []) { const v = this.parse(d); if (v) this.rows.push(v); }
+    if (!pr.ok && !vr.ok) { this.status('Obsah sa nepodarilo načítať. ' + (vr.error || pr.error || '')); return; }
+    this.nextItems = false;
+    this.next = vr.ok && vr.json.paging && vr.json.paging.next;
+    this.renderGrid();
+    this.status(this.rows.length ? '' : 'Prázdna knižnica.');
   },
 
   // Hľadanie: aktuálny priečinok, celá knižnica, vlastné videá + priečinky zo stromu podľa názvu.
