@@ -80,6 +80,7 @@ const Nav = {
 };
 $('tabLibrary').onclick = () => { setMode('library'); Nav.update(); };
 $('tabVideo').onclick = () => { setMode('video'); Nav.update(); };
+$('btnSettings').onclick = () => Settings.show();
 $('btnBack').onclick = () => Nav.back();
 $('btnFwd').onclick = () => Nav.forward();
 $('btnReload').onclick = () => { if (mode === 'library') Library.reload(); else if (Video.ref) Video.open({ ...Video.ref }, Player.time); };
@@ -95,7 +96,7 @@ $('btnMenu').onclick = async () => {
   const id = await vv.menu([
     { id: 'home', label: 'Domov (úvod knižnice)' }, { id: 'account', label: Account.name ? `Účet: ${Account.name}…` : 'Prihlásiť sa do Vimea…' }, { id: 'browse', label: 'Prehliadať vimeo.com v Safari / prehliadači' }, '-',
     { id: 'upload', label: 'Nahrať video… (Ctrl+U)' }, { id: 'transfers', label: 'Prenosy (nahrávanie a sťahovanie)' }, '-',
-    { id: 'settings', label: 'Nastavenia…' }, { id: 'updates', label: 'Skontrolovať aktualizácie…' }, { id: 'logout', label: 'Odhlásiť sa' }, '-',
+    { id: 'updates', label: 'Skontrolovať aktualizácie…' }, { id: 'logout', label: 'Odhlásiť sa' }, '-',
     { id: 'help', label: 'Návod k aplikácii (F1)' }, { id: 'diag', label: 'Diagnostika…' }, { id: 'senddiag', label: 'Poslať diagnostiku vývojárovi…' }, { id: 'mail', label: 'Napísať vývojárovi…' }, { id: 'about', label: 'O aplikácii' }]);
   ({ home: () => { setMode('library'); Library.goRoot(); }, account: () => Account.click(), browse: () => vv.openBrowse('https://vimeo.com/'),
      logout: () => Account.logout(), upload: () => { setMode('library'); Library.upload(); },
@@ -1539,7 +1540,7 @@ const Help = {
         'Spustite <code>VimeoViewer-Setup.exe</code>. Windows ukáže modré okno „Systém Windows ochránil váš počítač“, lebo aplikácia nie je podpísaná certifikátom. Kliknite <b>Ďalšie informácie → Spustiť aj tak</b>. Inštalácia prebehne sama a vytvorí odkaz na ploche aj v ponuke Štart.',
         'Prihláste sa cez menu ☰ vľavo hore → Prihlásiť sa do Vimea. Funguje aj prihlásenie cez Google.',
         'Aby sa odkazy na Vimeo z PowerPointu, PDF alebo Outlooku otvárali v aplikácii, otvorte <b>☰ → Nastavenia → Nastaviť ako predvolený prehliadač</b>. V Nastaveniach Windows potom pri <b>HTTP</b> a <b>HTTPS</b> vyberte <b>Vimeo Viewer</b>. Ostatné odkazy aplikácia pošle do vášho pôvodného prehliadača.',
-        'Windows verzia má rovnaké funkcie ako Mac verzia. Menu je pod ikonou ☰ vľavo hore (Nastavenia, Prenosy, Návod cez F1, Diagnostika, Aktualizácie). Obraz v obraze funguje, keďže aplikácia beží na Chrome. Ďalšie verzie sa aktualizujú samy.',
+        'Windows verzia má rovnaké funkcie ako Mac verzia. Menu je pod ikonou ☰ vľavo hore, Nastavenia sú ozubené koleso vpravo hore (Prenosy, Návod cez F1, Diagnostika, Aktualizácie). Obraz v obraze funguje, keďže aplikácia beží na Chrome. Ďalšie verzie sa aktualizujú samy.',
       ]) +
       sec('Úvod', ['Hore prepínate Knižnica (Ctrl+1) a Video (Ctrl+2); šípky ‹ › idú späť a dopredu. V menu ☰ nájdete Domov, účet a prehliadanie vimeo.com. Obnoviť je v pravej časti adresného riadku.', 'Do adresného riadku vložte odkaz na Vimeo, číslo videa alebo hľadaný výraz.']) +
       sec('Prihlásenie', ['Menu ☰ → Prihlásiť sa do Vimea (aj cez Google/Apple). Po prihlásení sa okno samo zavrie.', 'Prihlásenie je potrebné pre knižnicu, komentáre, nahrávanie a sťahovanie.']) +
